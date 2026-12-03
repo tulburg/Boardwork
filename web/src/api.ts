@@ -102,12 +102,16 @@ export async function unfurlLink(url: string): Promise<LinkPreview | null> {
   return r?.ok ? ((await r.json()) as LinkPreview) : null;
 }
 
+// S-21: an agent working a session, acting for its author. online while it has the session open.
+export type RunningAgent = { id: string; name: string; author: string; author_name: string | null; online: boolean };
+
 // Sessions (S-13): one session's summary and its spec.md with versions and diffs.
 export type SessionSummary = {
   id: string; title: string; description: string; state: "pending" | "queued" | "active" | "blocked" | "completed"; kind: "design" | "code";
   started_at: string | null; created_at: string; board_id: string; board_title: string; author: string; author_name: string | null; author_avatar: string | null; access: "read" | "write";
   privacy?: Privacy; privacy_from?: "session" | "board" | "system"; can_message?: boolean; can_manage?: boolean;
   watchers?: Watcher[]; watching?: boolean; can_watch?: boolean;
+  agents?: RunningAgent[];
   section_id?: string | null; section_title?: string | null;
   assignee_id?: string | null; assignee?: string | null; assignee_name?: string | null; assignee_avatar?: string | null; approved_by?: string | null;
   build_mode?: BuildMode; board_mode?: BoardMode; moves?: SessionSummary["state"][];

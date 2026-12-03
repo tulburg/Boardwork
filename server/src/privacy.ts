@@ -116,3 +116,10 @@ export async function joinSessionLink(token: string, userId: string) {
             on conflict (session_id, user_id) do update set access = 'talk', via_link = excluded.via_link where excluded.access = 'talk'`;
   return { session: { id: l.session_id, title: l.title }, access: l.access as "view" | "talk" };
 }
+
+// S-21: once a session completes, nothing more goes through it: no chat, messages or questions.
+export async function isCompleted(sessionId: string): Promise<boolean> {
+  const [s] = await sql`select state from sessions where id = ${sessionId}`;
+  return s?.state === "completed";
+}
+export const COMPLETED = "the session is completed: nothing more goes through it";

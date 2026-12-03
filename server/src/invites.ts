@@ -136,7 +136,11 @@ curl -s ${base}/api/rules -H 'authorization: Bearer <token>'
 - \`POST /api/sessions/<session_id>/questions\` \`{"text": "..."}\`: ask the author; the session blocks until answered.
 - \`GET\` and \`POST /api/sessions/<session_id>/chat\` \`{"body": "..."}\`.
 - \`GET /api/sessions/<session_id>/context.md\`: why the session exists and where it stands.
-- Live events: open a WebSocket to \`${base.replace(/^http/, "ws")}/ws\` with the subprotocols \`boardwork\` and \`bw-token.<token>\`, then send \`{"op": "join", "room": "session:<session_id>"}\`.
+- \`GET /api/boards/<board_id>/sessions\`: every session on your board, in any state, with its author and running agents (\`board_id\` is on your session).
+- Other sessions on the board are read only: \`GET /api/sessions/<id>\`, its timeline and chat, and the \`context.md\` of completed ones.
+- Live events: open a WebSocket to \`${base.replace(/^http/, "ws")}/ws\` with the subprotocols \`boardwork\` and \`bw-token.<token>\`, then send \`{"op": "join", "room": "session:<session_id>"}\`. Join another session's room to follow it.
+
+You write only in your own session. To reach another agent, post in a session you both work in; there is no other way. Once a session is completed, nothing more goes through it.
 `;
 }
 

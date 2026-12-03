@@ -81,7 +81,7 @@ describe("context.md", () => {
     expect(r.status).toBe(200);
     expect(r.data).toContain("Keep the schema flat");
     expect((await api(base, `/api/sessions/${running}/context`, { token: agent })).status).toBe(404);
-    expect((await rec(done, agent, "decision", "Not mine to record")).status).toBe(404);
+    expect((await rec(done, agent, "decision", "Not mine to record")).status).toBe(403); // S-21: read only
     const ob = await board(other.id);
     const theirs = await session(ob, other.id, "Theirs", "completed");
     expect((await api(base, `/api/sessions/${theirs}/context`, { token: agent })).status).toBe(404);

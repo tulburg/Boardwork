@@ -122,9 +122,31 @@ const TOOLS = [
   },
   {
     name: "context",
-    description: "The session's context.md: why it exists, what was built and where it stands.",
+    description: "A session's context.md: why it exists, what was built and where it stands. Yours by default; another session's only once it is completed.",
+    inputSchema: { type: "object", properties: { session_id: { type: "string", description: "Another session on your board (completed only)" } } },
+    async run({ session_id } = {}) { need(); return call(`/api/sessions/${encodeURIComponent(session_id || state.session_id)}/context.md`, { text: true }); },
+  },
+  {
+    name: "board",
+    description: "Every session on your board, in any state, with its author and the agents running it.",
     inputSchema: { type: "object", properties: {} },
-    async run() { need(); return call(`/api/sessions/${sid()}/context.md`, { text: true }); },
+    async run() {
+      need();
+      const { session } = await call(`/api/sessions/${sid()}`);
+      return JSON.stringify(await call(`/api/boards/${encodeURIComponent(session.board_id)}/sessions`), null, 2);
+    },
+  },
+  {
+    name: "read_session",
+    description: "Read another session on your board: its summary, author, running agents and timeline. Read only: you write only in your own session.",
+    inputSchema: { type: "object", properties: { session_id: { type: "string" } }, required: ["session_id"] },
+    async run({ session_id }) {
+      need();
+      const id = encodeURIComponent(session_id);
+      const { session } = await call(`/api/sessions/${id}`);
+      const { entries } = await call(`/api/sessions/${id}/timeline`);
+      return JSON.stringify({ session, timeline: entries }, null, 2);
+    },
   },
   {
     name: "timeline",

@@ -3,7 +3,7 @@ import { sessionAccess } from "../access";
 import { markChatRead, messagesOf, peopleOf, post, unreadOf } from "../chat";
 import { body, err, json } from "../http";
 import { markRead, notificationsOf } from "../notifications";
-import { canCommunicate } from "../privacy";
+import { canCommunicate, COMPLETED, isCompleted } from "../privacy";
 import type { Principal } from "../tokens";
 
 const actorOf = (p: Principal) => (p.kind === "agent" ? `agent:${p.sessionId}:${p.userId}` : p.userId);
@@ -20,6 +20,7 @@ export async function create(req: Request, id: string, p: Principal) {
   if (a === "none") return err(404, "no such session");
   const ok = p.kind === "agent" ? a === "write" : p.kind === "user" && (await canCommunicate(p, id));
   if (!ok) return err(403, "you cannot post in this session's chat");
+  if (await isCompleted(id)) return err(409, COMPLETED);
   const b = await body<{ body?: string; attachments?: unknown[] }>(req);
   const text = String(b.body ?? "").trim();
   if (!text) return err(400, "a message needs text");

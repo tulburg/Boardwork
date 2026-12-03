@@ -307,3 +307,7 @@
 .agent-pick select { padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md, 8px); background: var(--surface, transparent); color: var(--text); font: inherit; }
 .agent-request > .bw-btn { align-self: flex-start; }
 .agent-actions { margin-top: var(--space-2); }
+
+/* S-21: the agents running a session, next to its author. */
+.session-head .running-agent::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+.session-head .running-agent[data-online="true"]::after { background: var(--green, #3fb950); }

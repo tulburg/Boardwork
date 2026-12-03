@@ -2,7 +2,7 @@
 // session rooms they have access to, replay what they missed, and see who else is there.
 import { sql } from "./db";
 import type { Server, ServerWebSocket } from "bun";
-import { canCommunicate } from "./privacy";
+import { canCommunicate, COMPLETED, isCompleted } from "./privacy";
 import { roomAccess } from "./access";
 import { config } from "./config";
 import { cookies } from "./http";
@@ -95,6 +95,8 @@ export function handlers(getServer: () => Server<Conn>) {
         // chat.message stays a live-only signal.
         if (msg.type === "notification") return send(ws, { op: "error", room, error: "notifications come from the server" });
         // In a session room, chat and answers go to the live agent: S-18's privacy decides who may.
+        // S-21: nothing more goes through a completed session.
+        if (room.startsWith("session:") && (msg.type === "chat.message" || msg.type === "question") && (await isCompleted(room.slice(8)))) return send(ws, { op: "error", room, error: COMPLETED });
         const talks = room.startsWith("session:") && (msg.type === "chat.message" || msg.type === "question") && p.kind === "user";
         if (talks ? !(await canCommunicate(p, room.slice(8))) : (await roomAccess(p, room)) !== "write") return send(ws, { op: "error", room, error: "read only" });
         await emit(room, msg.type as EventType, who(p).id, msg.data ?? {});

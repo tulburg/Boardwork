@@ -34,3 +34,15 @@ export async function sessionSummary(sessionId: string) {
     from sessions s join boards b on b.id = s.board_id join users u on u.id = s.author_id where s.id = ${sessionId}`;
   return s ?? null;
 }
+
+// S-21: the agents working a session: its live agent tokens, each acting for its author. online is
+// true while the agent has the session open over the socket.
+export type RunningAgent = { id: string; name: string; author: string; author_name: string | null; online: boolean };
+export async function agentsOf(sessionId: string): Promise<RunningAgent[]> {
+  const rows = await sql`select t.id, t.label, t.user_id, u.login, u.name from tokens t join users u on u.id = t.user_id
+    where t.kind = 'agent' and t.session_id = ${sessionId} and t.revoked_at is null order by t.created_at`;
+  if (!rows.length) return [];
+  const { presenceFor } = await import("./realtime");
+  const here = new Set(presenceFor(`session:${sessionId}`).map((m: { id: string }) => m.id));
+  return rows.map((r: any) => ({ id: r.id, name: r.label || "Agent", author: r.login, author_name: r.name, online: here.has(`agent:${sessionId}:${r.user_id}`) }));
+}

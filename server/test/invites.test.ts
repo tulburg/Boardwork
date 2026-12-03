@@ -175,7 +175,9 @@ describe("agent invite links", () => {
     expect((await api(base, `/api/agent-requests/${req.request_id}/approve`, { method: "POST", token: author.token, body: { session_id: s2 } })).status).toBe(200);
     const got = await poll(req.request_id, req.secret);
     expect(got.data.session_id).toBe(s2);
-    expect((await api(base, `/api/sessions/${s1}`, { token: got.data.token })).status).toBe(404);
+    // The token works only in the picked session; S-21 lets it read the others on the board.
+    await api(base, "/api/rules", { token: got.data.token });
+    expect((await api(base, `/api/sessions/${s1}/chat`, { method: "POST", token: got.data.token, body: { body: "hi" } })).status).toBe(403);
   });
 
   test("the board's owner edits the rules; agents get the board's own", async () => {

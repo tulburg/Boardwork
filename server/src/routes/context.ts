@@ -9,9 +9,9 @@ const actorOf = (p: Principal) => (p.kind === "agent" ? `agent:${p.sessionId}:${
 
 // Who may read: anyone with access to the session, and an agent working another session when this
 // one is completed and the agent's author can open its board. Running sessions stay private.
+// S-21: agents read other sessions on their board, but still not a running session's context.md.
 async function canRead(p: Principal, id: string) {
-  if ((await sessionAccess(p, id)) !== "none") return true;
-  if (p.kind !== "agent") return false;
+  if (p.kind !== "agent" || p.sessionId === id) return (await sessionAccess(p, id)) !== "none";
   const [s] = await sql`select board_id, state from sessions where id = ${id}`;
   return !!s && s.state === "completed" && !!(await boardRole(p.userId, s.board_id));
 }

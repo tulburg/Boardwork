@@ -4,7 +4,7 @@ import { canWatch, watchersOf } from "../watchers";
 import { canCommunicate, canManage, privacyOf } from "../privacy";
 import { approve, createSession, dependencyLoops, dependOn, linksOf, move, parentLoops, refuseMove, setDetails, stateLog, TRANSITIONS, withdraw } from "../lifecycle";
 import { body, err, json } from "../http";
-import { sessionSummary, STATES, type State } from "../sessions";
+import { agentsOf, sessionSummary, STATES, type State } from "../sessions";
 import { sectionsOf } from "../drafting";
 import { compareSpecs, editSpec, type Reason, specOf, specVersions } from "../specs";
 import type { Principal } from "../tokens";
@@ -116,7 +116,7 @@ export async function one(id: string, p: Principal) {
   if (access === "write") for (const to of TRANSITIONS[sum.state as State]) if (!(await refuseMove(id, to, { kind: p.kind, userId: p.userId, actor: "" }))) moves.push(to);
   return json({ session: {
     ...extra, ...(await linksOf(id)), moves,
-    ...sum, access, privacy: pv!.privacy, privacy_from: pv!.from, can_message: await canCommunicate(p, id), can_manage: await canManage(p, id),
+    ...sum, access, agents: await agentsOf(id), privacy: pv!.privacy, privacy_from: pv!.from, can_message: await canCommunicate(p, id), can_manage: await canManage(p, id),
     watchers: ws, watching: ws.some((x) => x.id === p.userId), can_watch: p.kind === "user" && (await canWatch(p.userId, id)),
   } });
 }
@@ -158,5 +158,7 @@ export async function ofBoard(id: string, p: Principal) {
       coalesce((select array_agg(d.depends_on order by d.depends_on) from session_dependencies d where d.session_id = s.id), '{}') as depends_on
     from sessions s join users u on u.id = s.author_id where s.board_id = ${id}
     order by (s.state = 'blocked') desc, s.created_at`;
+  // S-21: who works each session: its author (above) and its running agents.
+  for (const r of rows) r.agents = await agentsOf(r.id);
   return json({ sessions: rows, sections: await sectionsOf(id) });
 }

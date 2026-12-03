@@ -51,7 +51,7 @@ describe("board modes", () => {
     const s = await session(b, owner.id);
     const { token: agent } = await issueAgentToken(owner.id, s, "test");
     expect((await setMode(b, w.token, "build")).status).toBe(403);
-    expect((await setMode(b, agent, "build")).status).toBe(404); // agents never see boards
+    expect((await setMode(b, agent, "build")).status).toBe(403); // S-21: agents read their board, never change it
     expect((await setMode(b, stranger.token, "build")).status).toBe(404);
     expect((await setMode(b, owner.token, "ship")).status).toBe(400);
     const [row] = await sql`select mode from boards where id = ${b}`;

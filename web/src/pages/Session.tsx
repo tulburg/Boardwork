@@ -36,6 +36,11 @@ export function SessionHead({ session, children, onShare, onWatch, controls, cha
       <div className="crumbs">
         <a className="crumb" href={`/board/${session.board_id}`} onClick={linkClick}>{session.board_title}</a>
         <span className="author"><Avatar name={session.author_name ?? session.author} src={session.author_avatar} size={16} />{session.author_name ?? session.author}</span>
+        {(session.agents ?? []).map((a) => (
+          <span key={a.id} className="author running-agent" data-agent={a.id} data-online={a.online} title={`An agent acting for @${a.author}${a.online ? ", connected now" : ""}`}>
+            <Avatar name={a.name} size={16} agent />{a.name}
+          </span>
+        ))}
       </div>
       <div className="board-title">
         <h1>{session.title}</h1>

@@ -96,7 +96,7 @@ describe("questions", () => {
     const done = await session(b, owner.id, "Done", "completed");
     const { token: a2 } = await issueAgentToken(owner.id, done, "test");
     expect((await ask(done, a2, { text: "x" })).status).toBe(409);
-    expect((await ask(done, agent, { text: "x" })).status).toBe(404);
+    expect((await ask(done, agent, { text: "x" })).status).toBe(403); // S-21: it reads other sessions but asks only in its own
     const q = (await ask(s, agent, { text: "x" })).data.question;
     expect((await reply(q.id, agent, "self")).status).toBe(403);
     const stranger = await user();

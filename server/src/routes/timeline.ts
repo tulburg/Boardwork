@@ -1,6 +1,6 @@
 // Routes for a session's timeline (S-16).
 import { sessionAccess } from "../access";
-import { canCommunicate } from "../privacy";
+import { canCommunicate, COMPLETED, isCompleted } from "../privacy";
 import { body, err, json } from "../http";
 import { addEntry, AGENT_KINDS, checkData, KINDS, type Kind, messageIn, timelineOf } from "../timeline";
 import type { Principal } from "../tokens";
@@ -23,6 +23,7 @@ export async function add(req: Request, id: string, p: Principal) {
   if (p.kind === "user" && !(await canCommunicate(p, id))) return err(403, "you cannot message this session's agent");
   if (p.kind === "agent" && access !== "write") return err(403, "you cannot post in this session");
   if (kind === "question") return err(400, "ask questions with POST /api/sessions/<id>/questions");
+  if (await isCompleted(id)) return err(409, COMPLETED);
   if (p.kind === "agent" && !(AGENT_KINDS as readonly string[]).includes(kind)) return err(403, "agents reply to messages rather than post them");
   const b = String(text ?? "").trim();
   if (!b && kind !== "todo" && kind !== "design") return err(400, "an entry needs a body");

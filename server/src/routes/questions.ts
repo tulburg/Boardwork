@@ -10,8 +10,11 @@ const actorOf = (p: Principal) => (p.kind === "agent" ? `agent:${p.sessionId}:${
 
 // Only the agent working the session blocks it with a question.
 export async function create(req: Request, id: string, p: Principal) {
-  if ((await sessionAccess(p, id)) === "none") return err(404, "no such session");
+  const access = await sessionAccess(p, id);
+  if (access === "none") return err(404, "no such session");
   if (p.kind !== "agent") return err(403, "the session's agent asks questions; people send messages");
+  // S-21: an agent reads other sessions on its board but asks only in its own.
+  if (access !== "write") return err(403, "an agent asks questions only in its own session");
   const { text, target, decision, design } = await body<{ text?: string; target?: Target; decision?: boolean; design?: boolean }>(req);
   const t = String(text ?? "").trim();
   if (!t) return err(400, "a question needs text");

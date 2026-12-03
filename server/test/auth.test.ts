@@ -62,16 +62,19 @@ describe("sign in", () => {
 });
 
 describe("agent tokens", () => {
-  test("an agent token works in its session and is refused in another", async () => {
+  test("an agent token works in its session, reads but cannot act in another, and sees no other board", async () => {
     const a = await user(); const bid = await board(a.id);
     const s1 = await session(bid, a.id), s2 = await session(bid, a.id);
+    const elsewhere = await session(await board(a.id), a.id);
     const t = await api(base, "/api/agent-tokens", { method: "POST", token: a.token, body: { session_id: s1, label: "claude" } });
     expect(t.status).toBe(201);
     expect((await api(base, `/api/sessions/${s1}/state`, { method: "POST", token: t.data.token, body: { state: "blocked" } })).status).toBe(200);
     expect((await api(base, `/api/sessions/${s2}/state`, { method: "POST", token: t.data.token, body: { state: "blocked" } })).status).toBe(403);
     const c = await connect(ws, t.data.token);
-    c.send({ op: "join", room: `session:${s2}` }); expect((await c.next((m) => m.op === "error")).error).toBe("no access");
-    c.send({ op: "join", room: `board:${bid}` }); expect((await c.next((m) => m.op === "error")).error).toBe("no access");
+    // S-21: it follows the other sessions on its board, read only, and nothing beyond the board.
+    c.send({ op: "join", room: `session:${s2}` }); expect((await c.next((m) => m.op === "joined")).room).toBe(`session:${s2}`);
+    c.send({ op: "join", room: `board:${bid}` }); expect((await c.next((m) => m.op === "joined")).room).toBe(`board:${bid}`);
+    c.send({ op: "join", room: `session:${elsewhere}` }); expect((await c.next((m) => m.op === "error")).error).toBe("no access");
     c.send({ op: "join", room: `session:${s1}` }); expect((await c.next((m) => m.op === "joined")).room).toBe(`session:${s1}`);
     c.close();
   });
