@@ -12,9 +12,9 @@ const prefs = { mention: true, question: true, message: false, completed: true }
 test("in the desktop app, a question notification becomes a system notification", async () => {
   const calls: unknown[] = [];
   g.__TAURI__ = { core: { invoke: async (cmd: string, args: unknown) => void calls.push([cmd, args]) } };
-  await toSystemNotification({ type: "notification", data: { title: "Checkout is blocked on a question for you", body: "Cards or wallets first?" } });
+  await toSystemNotification({ type: "notification", data: { title: "Checkout is blocked on a question for you", body: "Cards or wallets first?", url: "/session/ses_1" } });
   await toSystemNotification({ type: "session.state", data: { title: "ignored" } });
-  expect(calls).toEqual([["notify", { title: "Checkout is blocked on a question for you", body: "Cards or wallets first?" }]]);
+  expect(calls).toEqual([["notify", { title: "Checkout is blocked on a question for you", body: "Cards or wallets first?", url: "/session/ses_1" }]]);
 });
 
 test("users choose which events notify them", () => {

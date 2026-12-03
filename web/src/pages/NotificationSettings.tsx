@@ -75,8 +75,8 @@ export function NotificationSettings({ me }: { me: Me }) {
 }
 
 // A live notification as a system notification (the desktop bridge's notify).
-export async function toSystemNotification(e: { type: string; data?: { title?: string; body?: string } }) {
-  if (e.type === "notification" && e.data?.title) await notify(e.data.title, e.data.body ?? "");
+export async function toSystemNotification(e: { type: string; data?: { title?: string; body?: string; url?: string } }) {
+  if (e.type === "notification" && e.data?.title) await notify(e.data.title, e.data.body ?? "", e.data.url);
 }
 
 // In the desktop app, the user's live notifications become system notifications.

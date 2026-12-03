@@ -25,7 +25,23 @@ fn web_path(link: &url::Url) -> Option<String> {
 }
 
 fn open_link(app: &AppHandle, link: &url::Url) {
-    let Some(path) = web_path(link) else { return };
+    if let Some(path) = web_path(link) {
+        open_path(app, &path);
+    }
+}
+
+// A notification's page: an app path such as /session/<id> or /board/<id>/chat, nothing else.
+fn notification_path(url: &str) -> Option<String> {
+    let rest = url.strip_prefix('/')?;
+    let ok = !rest.is_empty()
+        && !rest.starts_with('/')
+        && !rest.split('/').any(|p| p.is_empty() || p == "." || p == "..")
+        && rest.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-'));
+    ok.then(|| url.to_string())
+}
+
+// Shows a page of the web app in the main window and brings the window forward.
+fn open_path(app: &AppHandle, path: &str) {
     eprintln!("boardwork: opening {path}");
     if let Some(win) = app.get_webview_window("main") {
         if let Ok(target) = format!("{}{}", web_url(), path).parse() {
@@ -53,9 +69,14 @@ fn open_artifact(app: AppHandle, url: String, title: Option<String>) -> Result<S
 }
 
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+fn notify(app: AppHandle, title: String, body: String, url: Option<String>) -> Result<(), String> {
     eprintln!("boardwork: notification {title}");
-    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+    let mut n = app.notification().builder().title(title).body(body);
+    // A click on the notification opens this page (see the action handler in main).
+    if let Some(path) = url.as_deref().and_then(notification_path) {
+        n = n.extra("url", path);
+    }
+    n.show().map_err(|e| e.to_string())
 }
 
 fn main() {
@@ -76,6 +97,16 @@ fn main() {
                     open_link(&handle, &link);
                 }
             });
+            // A click on a notification opens its page in the main window.
+            let handle = app.handle().clone();
+            app.notification().on_action(move |action| {
+                if action.action_id() != "tap" { return }
+                let path = action.notification().and_then(|n| n.extra().get("url")).and_then(|v| v.as_str()).and_then(notification_path);
+                if let Some(path) = path {
+                    let h = handle.clone();
+                    let _ = handle.run_on_main_thread(move || open_path(&h, &path));
+                }
+            })?;
             if let Ok(Some(links)) = app.deep_link().get_current() {
                 for link in links {
                     open_link(app.handle(), &link);
@@ -86,7 +117,7 @@ fn main() {
                 let h = app.handle().clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(2));
-                    let _ = notify(h.clone(), "Boardwork".into(), "Test notification".into());
+                    let _ = notify(h.clone(), "Boardwork".into(), "Test notification".into(), Some("/".into()));
                     let h2 = h.clone();
                     let _ = h.run_on_main_thread(move || {
                         let _ = open_artifact(h2, "https://example.com".into(), Some("Test artifact".into()));
@@ -101,7 +132,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::web_path;
+    use super::{notification_path, web_path};
     fn path(s: &str) -> Option<String> { web_path(&url::Url::parse(s).unwrap()) }
     #[test]
     fn links_become_web_paths() {
@@ -111,5 +142,13 @@ mod tests {
         assert_eq!(path("boardwork://share/a%2Fb"), None);
         assert_eq!(path("boardwork://share/a/b"), None);
         assert_eq!(path("boardwork://elsewhere/x"), None);
+    }
+    #[test]
+    fn notification_paths_stay_in_the_app() {
+        assert_eq!(notification_path("/session/ses_1").as_deref(), Some("/session/ses_1"));
+        assert_eq!(notification_path("/board/b-2/chat").as_deref(), Some("/board/b-2/chat"));
+        for bad in ["", "/", "session/x", "//evil.com", "/a//b", "/a/../b", "/a?x=1", "/a#b", "https://evil.com", "/a b", "/a%2Fb"] {
+            assert_eq!(notification_path(bad), None, "{bad}");
+        }
     }
 }

@@ -1,3 +1,5 @@
+import { navigate } from "./nav";
+
 // The desktop bridge (S-4). Inside the Tauri shell these calls go to the native app; in a
 // browser they fall back to a new tab and the browser's own notifications.
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -21,17 +23,20 @@ export async function openArtifact(url: string, title?: string): Promise<void> {
   globalThis.open?.(url, "_blank", "noopener");
 }
 
-// System notifications in the desktop app; the browser Notification API otherwise.
-export async function notify(title: string, body: string): Promise<void> {
+// System notifications in the desktop app; the browser Notification API otherwise. A click on the
+// notification opens url, an app path such as /session/<id>.
+export async function notify(title: string, body: string, url?: string): Promise<void> {
   const invoke = tauriInvoke();
   if (invoke) {
-    await invoke("notify", { title, body });
+    await invoke("notify", url ? { title, body, url } : { title, body });
     return;
   }
   const N = (globalThis as { Notification?: typeof Notification }).Notification;
   if (!N) return;
   if (N.permission === "default") await N.requestPermission();
-  if (N.permission === "granted") new N(title, { body });
+  if (N.permission !== "granted") return;
+  const n = new N(title, { body });
+  if (url?.startsWith("/") && !url.startsWith("//")) n.onclick = () => { globalThis.focus?.(); navigate(url); n.close(); };
 }
 
 // The boardwork:// link that opens a board, a session or a session share link in the desktop app.
