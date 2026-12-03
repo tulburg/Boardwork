@@ -310,3 +310,8 @@ describe("listening with a running process", () => {
     expect(text).not.toContain("in a loop");
   });
 });
+
+test("a paired agent can always read how to work as the person's agent, at a fixed address", async () => {
+  const text = await (await fetch(`${base}/agent/instructions`, { tls: { rejectUnauthorized: false } } as any)).text();
+  for (const t of ["delete it now", " listen", "[build]", "/api/agent/sessions/<id>/start", "[conversation]", "GET ", "do"]) expect(text).toContain(t);
+});

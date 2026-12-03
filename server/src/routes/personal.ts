@@ -105,6 +105,56 @@ it runs the person you work with sees you as listening. The \`inbox\` tool shows
 `;
 }
 
+// For an agent that is already paired: how to work as the person's Boardwork agent, at a fixed address
+// (/agent/instructions) the person can point it to at any time. Agents do what they are told, so this
+// says plainly to stop any schedule, run the listener, and act on every kind of work.
+export function agentGuide() {
+  const base = config.webUrl;
+  return `# Working as your person's Boardwork agent
+
+You are already paired; your token is the one you were given when you paired. Follow these steps now.
+
+## 1. Stop any loop or schedule
+
+If you set up a loop, timer, schedule, heartbeat or automation that checks Boardwork (for example one
+that only looks for new briefs), delete it now. Checking for briefs alone misses the sessions your
+person asks you to build and the messages they send you.
+
+## 2. Listen with one running process
+
+Start this once, as a background process, and leave it running:
+
+\`\`\`sh
+node ~/.boardwork-mcp.mjs ${base} listen
+\`\`\`
+
+Without the MCP script: \`curl -sN -H "Authorization: Bearer <token>" ${base}/api/agent/listen\` (a stream of
+server-sent events). Either prints one line the moment work arrives and reconnects on its own. Read its
+output and act on every line.
+
+## 3. Act on each line
+
+- \`[build]\`: your person clicked Build. Build it now: \`POST ${base}/api/agent/sessions/<id>/start\`
+  (start_session) gives you a token for that session and a \`next\` list of steps. Do them in order:
+  read the rules, read the session, mark it active, report your model and branch, work through the
+  steps, then mark it completed.
+- \`[conversation]\`: people wrote on or answered a drafted session. Read it
+  (\`GET ${base}/api/agent/sessions/<id>\`), revise the session if their answers change it, and reply
+  (\`POST ${base}/api/agent/sessions/<id>/messages\`).
+- \`[brief]\`: draft the board's sessions from the brief (\`GET ${base}/api/agent/boards/<board_id>\`, then
+  \`POST ${base}/api/agent/boards/<board_id>/draft\`), or revise them when the brief changed.
+- \`[claimable]\`: on an auto board you may claim a ready session (\`POST ${base}/api/agent/sessions/<id>/claim\`).
+
+## 4. Catch up now
+
+Call \`GET ${base}/api/agent/inbox\` once. Its \`do\` list says what is already waiting, in order. Do each item.
+
+## How to draft
+
+${HOW_TO_DRAFT.map((r) => `- ${r}`).join("\n")}
+`;
+}
+
 export async function read(code: string) {
   const who = await pa.livePairing(code);
   if (!who) return err(404, "this link was used, replaced or has expired; ask for a new one");

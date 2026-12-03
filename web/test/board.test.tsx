@@ -129,3 +129,8 @@ test("a queued card says it was sent to the owner's agent and whether that agent
   expect(queuedNote({ ...q, agents: [{ id: "t", name: "Codex", author: "ada", author_name: null, online: true }] }, [])).toBe("Codex has it and is starting");
   expect(queuedNote(q, ["S-2"])).toBe("Starts after S-2");
 });
+
+test("the message to send a paired agent points it at the instructions page", async () => {
+  const { guideMessage } = await import("../src/pages/ConnectAgent");
+  expect(guideMessage("http://localhost:3000")).toBe("Read http://localhost:3000/agent/instructions and follow it now, as my Boardwork agent.");
+});

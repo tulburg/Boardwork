@@ -177,6 +177,7 @@ const open: [string, RegExp, (req: Request, params: string[]) => Promise<Respons
   ["POST", /^\/connect\/(bwc_[\w-]+)\/pair$/, (r, [c]) => personal.pairRoute(r, c!)],
   ["POST", /^\/invite\/(bwi_[\w-]+)\/join$/, (r, [t]) => invites.join(r, t!)],
   ["GET", /^\/invite\/requests\/([\w-]+)$/, (r, [id]) => invites.poll(r, id!)],
+  ["GET", /^\/agent\/instructions$/, () => new Response(personal.agentGuide(), { headers: { "content-type": "text/markdown; charset=utf-8" } })],
   ["GET", /^\/agent\/boardwork-mcp\.mjs$/, () => new Response(Bun.file(MCP_SCRIPT), { headers: { "content-type": "text/javascript; charset=utf-8" } })],
 ];
 
