@@ -173,7 +173,7 @@ describe("what notifies", () => {
     await member(b, eve.id);
     const s = await session(b, owner.id);
     await api(base, `/api/sessions/${s}/watch`, { method: "PUT", token: eve.token });
-    expect((await api(base, "/api/me/notification-settings", { token: eve.token })).data.notify).toEqual({ mention: true, question: true, message: true, completed: true });
+    expect((await api(base, "/api/me/notification-settings", { token: eve.token })).data.notify).toEqual({ mention: true, question: true, message: true, completed: true, agent: true });
     const r = await api(base, "/api/me/notification-settings", { method: "PUT", token: eve.token, body: { notify: { message: false } } });
     expect(r.data.notify.message).toBe(false);
     await api(base, `/api/sessions/${s}/chat`, { method: "POST", token: owner.token, body: { body: "quiet" } });

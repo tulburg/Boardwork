@@ -3,7 +3,8 @@ import { sql } from "./db";
 
 export type Principal =
   | { kind: "user"; userId: string }
-  | { kind: "agent"; userId: string; sessionId: string }
+  // S-20: an agent that joined through an invite must load the rules before it acts (rulesPending).
+  | { kind: "agent"; userId: string; sessionId: string; tokenId?: string; rulesPending?: boolean }
   // S-22: drafts one board's sessions for its author, and does nothing else.
   | { kind: "drafter"; userId: string; boardId: string };
 
@@ -38,8 +39,9 @@ export async function issueDraftingToken(userId: string, boardId: string, label 
 // Resolves a raw token to who it acts as, or null when unknown or revoked.
 export async function principalFor(raw: string | null | undefined): Promise<Principal | null> {
   if (!raw) return null;
-  const [t] = await sql`select kind, user_id, session_id, board_id from tokens where hash = ${hashToken(raw)} and revoked_at is null`;
+  const [t] = await sql`select id, kind, user_id, session_id, board_id, invite_id, rules_at from tokens where hash = ${hashToken(raw)} and revoked_at is null`;
   if (!t) return null;
   if (t.kind === "drafter") return { kind: "drafter", userId: t.user_id, boardId: t.board_id };
-  return t.kind === "agent" ? { kind: "agent", userId: t.user_id, sessionId: t.session_id } : { kind: "user", userId: t.user_id };
+  if (t.kind === "agent") return { kind: "agent", userId: t.user_id, sessionId: t.session_id, tokenId: t.id, rulesPending: !!t.invite_id && !t.rules_at };
+  return { kind: "user", userId: t.user_id };
 }

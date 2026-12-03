@@ -7,7 +7,7 @@ import { Topbar } from "../src/pages/Topbar";
 
 const g = globalThis as any;
 afterEach(() => { delete g.__TAURI__; });
-const prefs = { mention: true, question: true, message: false, completed: true };
+const prefs = { mention: true, question: true, message: false, completed: true, agent: true };
 
 test("in the desktop app, a question notification becomes a system notification", async () => {
   const calls: unknown[] = [];

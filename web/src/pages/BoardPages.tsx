@@ -9,6 +9,7 @@ import { realtime } from "../realtime";
 import { ModeSwitch } from "./BoardMode";
 import { BUILD_MODES, BuildModeChoice } from "./BuildMode";
 import { SharingSection } from "./Sharing";
+import { AgentInvites, AgentRules } from "./AgentInvites";
 import { Topbar } from "./Topbar";
 
 export type BoardTab = "board" | "brief" | "settings";
@@ -328,6 +329,8 @@ function SettingsPage({ board }: { board: BoardSummary }) {
         try { setS(await saveSettings(board.id, next.session_privacy !== s.session_privacy ? { session_privacy: next.session_privacy ?? null } : { build_mode: next.build_mode })); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
       }}>
         <SharingSection board={board} />
+        {board.role !== "watcher" && <AgentInvites board={board.id} />}
+        <AgentRules board={board.id} canEdit={board.role === "owner"} />
       </SettingsView>
       {error && <p className="bw-field-err">{error}</p>}
     </>

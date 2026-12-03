@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { type Me, type Member, type Privacy, type PrivacyState, type SessionLink, type SessionLinkPreview, type SessionSummary, createSessionLink, getBoard, getPrivacy, getSessionLinks, joinSessionLink, previewSessionLink, revokeSessionLink, setPermits, setSessionPrivacy } from "../api";
 import { appLink, inDesktop } from "../desktop";
 import { navigate } from "../nav";
+import { AgentInvites } from "./AgentInvites";
 import { Topbar } from "./Topbar";
 
 const FROM = { session: "set on this session", board: "the board's rule", system: "the system rule" } as const;
@@ -124,6 +125,7 @@ export function SessionSharing({ session, onClose }: { session: SessionSummary; 
             onCreate={(a) => run(async () => { const l = await createSessionLink(session.id, a); setFresh((f) => ({ ...f, [l.id]: l.url })); setLinks(await getSessionLinks(session.id)); })}
             onRevoke={(l) => run(async () => (await revokeSessionLink(session.id, l.id), setLinks(await getSessionLinks(session.id))))} />
         ))}
+        {session.access === "write" && session.state !== "completed" && <AgentInvites session={session.id} />}
         {error && <p className="bw-field-err">{error}</p>}
       </div>
     </Sheet>

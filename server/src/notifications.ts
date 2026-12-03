@@ -6,7 +6,7 @@ import { config } from "./config";
 import { emit } from "./events";
 import { sendPush, subscriptionsOf } from "./push";
 
-export const NOTIFY_KINDS = ["mention", "question", "message", "completed"] as const;
+export const NOTIFY_KINDS = ["mention", "question", "message", "completed", "agent"] as const;
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 export type Notification = { id: string; user_id: string; for_agent: boolean; session_id: string | null; kind: NotifyKind; actor: string; title: string; body: string; url: string; created_at: string; read_at: string | null };
 

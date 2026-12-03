@@ -295,3 +295,15 @@
 .push-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 .push-row .note { margin: 0; }
 .settings-err { max-width: 640px; margin: 0 auto; padding: 0 var(--space-6); }
+
+/* S-20: agent invites, join requests and rules of engagement. */
+.agent-rules { display: flex; flex-direction: column; gap: var(--space-3); }
+.agent-rules h2, .agent-invites h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-strong); color: var(--text); }
+.rules-text { width: 100%; box-sizing: border-box; margin: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md, 8px); background: var(--surface, transparent); color: var(--text); font-family: var(--font-mono, "Geist Mono", monospace); font-size: var(--text-sm); line-height: 1.5; white-space: pre-wrap; resize: vertical; }
+.agent-request { text-align: left; align-items: stretch; }
+.agent-request .bw-btn { width: auto; }
+.agent-request h1 { text-wrap: balance; }
+.agent-pick { display: flex; flex-direction: column; gap: var(--space-1); }
+.agent-pick select { padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md, 8px); background: var(--surface, transparent); color: var(--text); font: inherit; }
+.agent-request > .bw-btn { align-self: flex-start; }
+.agent-actions { margin-top: var(--space-2); }

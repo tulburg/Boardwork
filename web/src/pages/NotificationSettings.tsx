@@ -13,6 +13,7 @@ export const KINDS: { id: NotifyKind; label: string; hint: string }[] = [
   { id: "mention", label: "Someone mentions you", hint: "@ mentions in a session's chat." },
   { id: "message", label: "A message on a session you watch", hint: "Chat, and messages to and from the session's agent." },
   { id: "completed", label: "A session you watch completes", hint: "" },
+  { id: "agent", label: "An agent asks to join through your invite link", hint: "You approve or deny each one." },
 ];
 
 const PUSH_TEXT: Record<PushState, string> = {

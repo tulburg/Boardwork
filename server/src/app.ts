@@ -9,6 +9,7 @@ import * as context from "./routes/context";
 import * as push from "./routes/push";
 import * as designs from "./routes/designs";
 import * as drafting from "./routes/drafting";
+import * as invites from "./routes/invites";
 import * as privacy from "./routes/privacy";
 import * as questions from "./routes/questions";
 import * as sessions from "./routes/sessions";
@@ -115,6 +116,28 @@ const api: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/boards\/([\w-]+)\/sections$/, (r, [id], p) => drafting.createSection(r, id!, p)],
   ["PATCH", /^\/api\/sections\/([\w-]+)$/, (r, [id], p) => drafting.updateSection(r, id!, p)],
   ["DELETE", /^\/api\/sections\/([\w-]+)$/, (_r, [id], p) => drafting.deleteSection(id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/agent-invites$/, (_r, [id], p) => invites.listForSession(id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/agent-invites$/, (r, [id], p) => invites.createForSession(r, id!, p)],
+  ["GET", /^\/api\/boards\/([\w-]+)\/agent-invites$/, (_r, [id], p) => invites.listForBoard(id!, p)],
+  ["POST", /^\/api\/boards\/([\w-]+)\/agent-invites$/, (r, [id], p) => invites.createForBoard(r, id!, p)],
+  ["DELETE", /^\/api\/agent-invites\/([\w-]+)$/, (_r, [id], p) => invites.revoke(id!, p)],
+  ["GET", /^\/api\/agent-requests$/, (_r, _a, p) => invites.pending(p)],
+  ["GET", /^\/api\/agent-requests\/([\w-]+)$/, (_r, [id], p) => invites.one(id!, p)],
+  ["POST", /^\/api\/agent-requests\/([\w-]+)\/approve$/, (r, [id], p) => invites.approve(r, id!, p)],
+  ["POST", /^\/api\/agent-requests\/([\w-]+)\/deny$/, (_r, [id], p) => invites.deny(id!, p)],
+  ["GET", /^\/api\/rules$/, (_r, _a, p) => invites.myRules(p)],
+  ["GET", /^\/api\/boards\/([\w-]+)\/rules$/, (_r, [id], p) => invites.boardRules(id!, p)],
+  ["PUT", /^\/api\/boards\/([\w-]+)\/rules$/, (r, [id], p) => invites.setBoardRules(r, id!, p)],
+];
+
+// S-20: what agents reach without a token: an invite's instructions, asking to join, collecting
+// the token, and the MCP server script.
+const MCP_SCRIPT = new URL("../../packages/mcp/boardwork-mcp.mjs", import.meta.url);
+const open: [string, RegExp, (req: Request, params: string[]) => Promise<Response> | Response][] = [
+  ["GET", /^\/invite\/(bwi_[\w-]+)$/, (_r, [t]) => invites.read(t!)],
+  ["POST", /^\/invite\/(bwi_[\w-]+)\/join$/, (r, [t]) => invites.join(r, t!)],
+  ["GET", /^\/invite\/requests\/([\w-]+)$/, (r, [id]) => invites.poll(r, id!)],
+  ["GET", /^\/agent\/boardwork-mcp\.mjs$/, () => new Response(Bun.file(MCP_SCRIPT), { headers: { "content-type": "text/javascript; charset=utf-8" } })],
 ];
 
 export const routes = api;
@@ -127,12 +150,18 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method === "GET" && pathname === "/health") return json({ ok: true, name: "boardwork" });
   if (req.method === "GET" && pathname === "/auth/github") return auth.start(req);
   if (req.method === "GET" && pathname === "/auth/github/callback") return auth.callback(req);
+  for (const [method, re, h] of open) {
+    const m = pathname.match(re);
+    if (m && req.method === method) return h(req, m.slice(1));
+  }
   for (const [method, re, h] of api) {
     const m = pathname.match(re);
     if (!m || req.method !== method) continue;
     const p = await caller(req);
     if (!p) return err(401, "sign in or send a valid token");
     if (p.kind === "drafter" && !DRAFTER_PATHS.has(pathname)) return err(403, "a drafting token only reads the brief and posts the draft (/api/draft)");
+    // S-20: an invited agent loads the board's rules of engagement before it changes anything.
+    if (p.kind === "agent" && p.rulesPending && req.method !== "GET") return err(428, "load the board's rules of engagement first: GET /api/rules");
     return h(req, m.slice(1), p);
   }
   return new Response("Not found", { status: 404 });

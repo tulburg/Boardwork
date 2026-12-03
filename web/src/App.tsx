@@ -1,6 +1,7 @@
 // The web app's routes: the dashboard (S-7), a new board, sign-in, the design system reference, and
 // the board and session pages.
 import { NotificationSettings, useDesktopNotifications } from "./pages/NotificationSettings";
+import { AgentRequestPage } from "./pages/AgentInvites";
 import { ArtifactsPage } from "./pages/Artifacts";
 import { Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
@@ -53,6 +54,8 @@ export function App({ path: fixed }: { path?: string }) {
   const sp = /^\/session\/([\w-]+)(?:\/(spec|context|design|details))?\/?$/.exec(path);
   if (sp) return <SessionPage me={me} id={sp[1]!} tab={(sp[2] as SessionTab | undefined) ?? "timeline"} />;
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;
+  const ar = /^\/agent-requests\/([\w-]+)\/?$/.exec(path);
+  if (ar) return <AgentRequestPage me={me} id={ar[1]!} />;
   if (path === "/new") return <NewBoard me={me} />;
   if (path === "/settings/notifications") return <NotificationSettings me={me} />;
   return <Dashboard me={me} />;

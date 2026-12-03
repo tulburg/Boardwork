@@ -220,10 +220,33 @@ export const readChat = (id: string, upTo: string) => call<{ unread: number }>(`
 export const getNotifications = () => call<{ notifications: AppNotification[] }>("/api/notifications").then((d) => d.notifications);
 
 // Push and notification settings (S-28).
-export type NotifyKind = "mention" | "question" | "message" | "completed";
+export type NotifyKind = "mention" | "question" | "message" | "completed" | "agent";
 export const getPushKey = () => call<{ public_key: string }>("/api/push/key").then((d) => d.public_key);
 export const savePushSubscription = (s: PushSubscriptionJSON) => call("/api/push/subscriptions", { method: "POST", body: JSON.stringify(s) });
 export const deletePushSubscription = (endpoint: string) => call("/api/push/subscriptions", { method: "DELETE", body: JSON.stringify({ endpoint }) });
 export const getNotifySettings = () => call<{ notify: Record<NotifyKind, boolean> }>("/api/me/notification-settings").then((d) => d.notify);
 export const saveNotifySettings = (notify: Partial<Record<NotifyKind, boolean>>) =>
   call<{ notify: Record<NotifyKind, boolean> }>("/api/me/notification-settings", { method: "PUT", body: JSON.stringify({ notify }) }).then((d) => d.notify);
+
+// Agent invite links (S-20): a link pasted into an agent lets it ask to join; the link's author
+// approves each request.
+export type InviteExpiry = "1h" | "1d" | "7d" | "30d" | "never";
+export type AgentInvite = { id: string; session_id: string | null; board_id: string; label: string; created_at: string; expires_at: string | null; created_by: string; pending: number; joined: number };
+type InviteScope = { session: string } | { board: string };
+const invitesPath = (s: InviteScope) => ("session" in s ? `/api/sessions/${s.session}/agent-invites` : `/api/boards/${s.board}/agent-invites`);
+export const getAgentInvites = (s: InviteScope) => call<{ invites: AgentInvite[] }>(invitesPath(s)).then((d) => d.invites);
+export const createAgentInvite = (s: InviteScope, expires: InviteExpiry) =>
+  call<{ invite: AgentInvite; url: string }>(invitesPath(s), { method: "POST", body: JSON.stringify({ expires }) });
+export const revokeAgentInvite = (id: string) => call(`/api/agent-invites/${id}`, { method: "DELETE" });
+
+export type AgentRequest = { id: string; agent_name: string; status: "pending" | "approved" | "denied" | "delivered"; board: { id: string; title: string }; session: { id: string; title: string } | null; board_invite: boolean; created_at: string; decided_at: string | null; link_live: boolean };
+export const getAgentRequests = () => call<{ requests: AgentRequest[] }>("/api/agent-requests").then((d) => d.requests);
+export const getAgentRequest = (id: string) => call<{ request: AgentRequest; sessions: { id: string; title: string; state: string }[] }>(`/api/agent-requests/${id}`);
+export const approveAgentRequest = (id: string, session_id?: string) =>
+  call<{ request: AgentRequest }>(`/api/agent-requests/${id}/approve`, { method: "POST", body: JSON.stringify(session_id ? { session_id } : {}) }).then((d) => d.request);
+export const denyAgentRequest = (id: string) => call<{ request: AgentRequest }>(`/api/agent-requests/${id}/deny`, { method: "POST", body: "{}" }).then((d) => d.request);
+
+export type AgentRules = { markdown: string; custom: boolean };
+export const getAgentRules = (boardId: string) => call<{ rules: AgentRules; default: string }>(`/api/boards/${boardId}/rules`);
+export const saveAgentRules = (boardId: string, markdown: string | null) =>
+  call<{ rules: AgentRules }>(`/api/boards/${boardId}/rules`, { method: "PUT", body: JSON.stringify({ markdown }) }).then((d) => d.rules);

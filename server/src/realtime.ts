@@ -1,5 +1,6 @@
 // The secure socket layer (S-2). Clients connect to /ws over TLS with a token, join board and
 // session rooms they have access to, replay what they missed, and see who else is there.
+import { sql } from "./db";
 import type { Server, ServerWebSocket } from "bun";
 import { canCommunicate } from "./privacy";
 import { roomAccess } from "./access";
@@ -83,6 +84,12 @@ export function handlers(getServer: () => Server<Conn>) {
       } else if (msg.op === "publish") {
         const room = String(msg.room ?? "");
         if (!rooms.has(room)) return send(ws, { op: "error", room, error: "join first" });
+        // S-20: an invited agent loads the rules before it acts. The socket may predate that, so look again.
+        if (p.kind === "agent" && p.rulesPending) {
+          const [t] = await sql`select rules_at from tokens where id = ${p.tokenId ?? ""}`;
+          if (!t?.rules_at) return send(ws, { op: "error", room, error: "load the board's rules of engagement first: GET /api/rules" });
+          p.rulesPending = false;
+        }
         if (!EVENT_TYPES.includes(msg.type) || msg.type === "presence") return send(ws, { op: "error", error: "unknown type" });
         // S-27: notifications come from the server only. Stored chat is posted over HTTP; a published
         // chat.message stays a live-only signal.
