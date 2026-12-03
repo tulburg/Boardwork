@@ -2,6 +2,7 @@
 import { sql } from "./db";
 import { caller, err, json } from "./http";
 import * as auth from "./routes/auth";
+import * as boards from "./routes/boards";
 import * as sessions from "./routes/sessions";
 import * as tokens from "./routes/tokens";
 import { unfurl } from "./routes/unfurl";
@@ -16,6 +17,9 @@ const api: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/agent-tokens$/, (r, _a, p) => tokens.create(r, p)],
   ["GET", /^\/api\/tokens$/, (_r, _a, p) => tokens.list(p)],
   ["DELETE", /^\/api\/tokens\/([\w-]+)$/, (_r, [id], p) => tokens.revoke(id, p)],
+  ["GET", /^\/api\/boards$/, (_r, _a, p) => boards.list(p)],
+  ["POST", /^\/api\/boards$/, (r, _a, p) => boards.create(r, p)],
+  ["GET", /^\/api\/boards\/([\w-]+)$/, (_r, [id], p) => boards.one(id!, p)],
   ["GET", /^\/api\/unfurl$/, (r) => unfurl(r)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];

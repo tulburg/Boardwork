@@ -1,10 +1,13 @@
-// Serves the web app in development: Bun bundles index.html and its scripts on request.
+// Serves the web app in development: Bun bundles index.html and its scripts on request. /api,
+// /auth and the /ws socket go to the Boardwork server, so the app and its sign-in cookie live on
+// one origin.
+import type { ServerWebSocket } from "bun";
 import index from "./index.html";
 
 const port = Number(process.env.PORT ?? 3000);
 const apiUrl = process.env.BOARDWORK_API_URL ?? "http://localhost:4000";
+const wsUrl = apiUrl.replace(/^http/, "ws") + "/ws";
 
-// /api goes to the server, so the web app calls it on its own origin.
 async function proxy(req: Request): Promise<Response> {
   const u = new URL(req.url);
   const headers = new Headers(req.headers);
@@ -15,16 +18,48 @@ async function proxy(req: Request): Promise<Response> {
     return Response.json({ error: "the Boardwork server is not running" }, { status: 502 });
   }
 }
-const server = Bun.serve({
+
+// One upstream socket per browser socket; messages queue until the upstream is open.
+type Pipe = { cookie: string; origin: string; up?: WebSocket; queue: string[] };
+
+const server = Bun.serve<Pipe>({
   port,
   development: true,
   routes: {
     "/": index,
-    "/api/*": proxy,
     "/ui": index,
+    "/new": index,
+    "/signin": index,
     "/board/:id": index,
     "/session/:id": index,
+    "/api/*": proxy,
+    "/auth/*": proxy,
     "/favicon.png": new Response(Bun.file(new URL("./public/favicon.png", import.meta.url))),
+  },
+  fetch(req, srv) {
+    if (new URL(req.url).pathname === "/ws") {
+      const ok = srv.upgrade(req, { data: { cookie: req.headers.get("cookie") ?? "", origin: req.headers.get("origin") ?? "", queue: [] } });
+      return ok ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
+    }
+    return new Response("Not found", { status: 404 });
+  },
+  websocket: {
+    open(ws: ServerWebSocket<Pipe>) {
+      const up = new WebSocket(wsUrl, { headers: { cookie: ws.data.cookie, origin: ws.data.origin }, tls: { rejectUnauthorized: false } } as any);
+      ws.data.up = up;
+      up.onopen = () => { for (const m of ws.data.queue.splice(0)) up.send(m); };
+      up.onmessage = (e) => ws.send(String(e.data));
+      up.onclose = (e) => ws.close(e.code === 1005 ? 1000 : e.code, e.reason);
+      up.onerror = () => ws.close(1011, "the Boardwork server is not running");
+    },
+    message(ws: ServerWebSocket<Pipe>, msg) {
+      const m = String(msg);
+      if (ws.data.up?.readyState === WebSocket.OPEN) ws.data.up.send(m);
+      else ws.data.queue.push(m);
+    },
+    close(ws: ServerWebSocket<Pipe>) {
+      ws.data.up?.close();
+    },
   },
 });
 console.log(`Boardwork web on http://localhost:${server.port}`);

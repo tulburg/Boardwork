@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { App } from "../src/App";
+import { SignIn } from "../src/pages/SignIn";
 
-test("the app page renders the Boardwork name and icon", () => {
-  const html = renderToString(<App />);
-  expect(html).toContain("Boardwork");
+test("the sign-in page shows the Boardwork name, icon and GitHub sign-in", () => {
+  const html = renderToString(<SignIn />);
+  expect(html).toContain("Sign in to Boardwork");
   expect(html).toContain('src="/favicon.png"');
+  expect(html).toContain('href="/auth/github"');
 });

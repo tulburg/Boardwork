@@ -69,6 +69,28 @@ callback `https://<server>/auth/github/callback`, then set `GITHUB_CLIENT_ID`,
 `GITHUB_CLIENT_SECRET`, `PUBLIC_URL` (the server's URL) and `WEB_URL` (where to land after sign-in).
 Signing in sets an HttpOnly, Secure `bw_token` cookie.
 
+In development the web dev server forwards `/api`, `/auth` and the `/ws` socket to the server, so
+the app and its cookie share one origin. Set `PUBLIC_URL=http://localhost:3000` and use
+`http://localhost:3000/auth/github/callback` as the OAuth app's callback. The socket accepts the
+cookie only from the web app's origin (`WEB_URL`).
+
+## Web app
+
+| Path | Page |
+| --- | --- |
+| `/` | Dashboard: your boards, their members, and a badge for blocked sessions that updates live |
+| `/new` | A new board from a brief |
+| `/signin` | Sign in with GitHub |
+| `/board/<id>`, `/session/<id>` | Board and session pages (built by later specs) |
+| `/ui` | Design system reference |
+
+| API | Does |
+| --- | --- |
+| `GET /api/boards` | Your boards with members, session and blocked counts |
+| `GET /api/boards/<id>` | One board's summary |
+| `POST /api/boards` | `{ brief, title? }` creates a board; you own it |
+| `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |
+
 An agent works with an agent token, valid for one session only:
 
 | Call | What it does |

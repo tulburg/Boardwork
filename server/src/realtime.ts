@@ -2,6 +2,8 @@
 // session rooms they have access to, replay what they missed, and see who else is there.
 import type { Server, ServerWebSocket } from "bun";
 import { roomAccess } from "./access";
+import { config } from "./config";
+import { cookies } from "./http";
 import { emit, eventsSince, EVENT_TYPES, type EventType } from "./events";
 import { principalFor, type Principal } from "./tokens";
 
@@ -9,13 +11,30 @@ export type Conn = { id: string; p: Principal; rooms: Set<string> };
 const presence = new Map<string, Map<string, { kind: string; id: string }>>();
 let seq = 0;
 
-// Browsers cannot set headers on a WebSocket, so the token may also come as a subprotocol "bw-token.<token>".
+// Browsers cannot set headers on a WebSocket, so the token may also come as a subprotocol
+// "bw-token.<token>", or as the signed-in browser's bw_token cookie.
 function tokenFrom(req: Request): string | null {
   const auth = req.headers.get("authorization");
   if (auth?.startsWith("Bearer ")) return auth.slice(7);
   const proto = req.headers.get("sec-websocket-protocol") ?? "";
   const t = proto.split(",").map((s) => s.trim()).find((s) => s.startsWith("bw-token."));
-  return t ? t.slice("bw-token.".length) : null;
+  if (t) return t.slice("bw-token.".length);
+  // The browser's sign-in cookie, sent with a same-origin WebSocket. Only from the web app's own
+  // origin, so another site cannot open a socket with the user's cookie.
+  const c = cookies(req).bw_token;
+  return c && trustedOrigin(req) ? c : null;
+}
+
+function trustedOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  try {
+    const o = new URL(origin);
+    return o.host === host || o.origin === new URL(config.webUrl).origin;
+  } catch {
+    return false;
+  }
 }
 
 export const isSecure = (req: Request, server: Server<unknown>) =>

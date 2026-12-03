@@ -1,0 +1,19 @@
+// The app's header (S-7): logo and name on the left, actions and the signed-in user on the right.
+import { Avatar } from "@boardwork/ui";
+import type { ReactNode } from "react";
+import type { Me } from "../api";
+import { linkClick } from "../nav";
+
+export function Topbar({ me, children }: { me?: Me | null; children?: ReactNode }) {
+  return (
+    <header className="app-top">
+      <a className="app-logo" href="/" onClick={linkClick}>
+        <img src="/favicon.png" alt="" width={24} height={24} />
+        <span>Boardwork</span>
+      </a>
+      <span className="sp" />
+      {children}
+      {me && <Avatar name={me.name ?? me.login} src={me.avatar_url} size={28} />}
+    </header>
+  );
+}

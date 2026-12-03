@@ -102,6 +102,8 @@ export function Composer({ surface, people = [], unfurl, onSend, onChange, initi
       setMarkdown("");
       setAttachments([]);
       onChange?.("");
+    } catch {
+      // The surface shows the error; the draft stays so the user can send it again.
     } finally {
       setSending(false);
     }

@@ -74,6 +74,33 @@ export function Card({ state = "queued", agent, selected, id, title, section, ch
   );
 }
 
+// A person's avatar: their picture, or their initial on a neutral disc.
+export function Avatar({ name, src, size = 24, agent }: { name: string; src?: string | null; size?: number; agent?: boolean }) {
+  const style = { width: size, height: size, fontSize: Math.round(size * 0.42) } as CSSProperties;
+  return (
+    <span className={cx("bw-avatar", agent && "agent")} style={style} title={name} aria-label={name} role="img">
+      {src ? <img src={src} alt="" width={size} height={size} /> : (name.trim()[0] ?? "?").toUpperCase()}
+    </span>
+  );
+}
+
+// Overlapping avatars, with "+N" past the limit.
+export function AvatarStack({ people, max = 5, size = 24 }: { people: { id: string; name: string; src?: string | null }[]; max?: number; size?: number }) {
+  const shown = people.slice(0, max);
+  return (
+    <span className="bw-avatars" aria-label={`${people.length} members`}>
+      {shown.map((p) => <Avatar key={p.id} name={p.name} src={p.src} size={size} />)}
+      {people.length > max && <span className="bw-avatar more" style={{ width: size, height: size }}>+{people.length - max}</span>}
+    </span>
+  );
+}
+
+// A count that needs attention, like blocked sessions on a board.
+export function Badge({ count, label }: { count: number; label: string }) {
+  if (count <= 0) return null;
+  return <span className="bw-badge" aria-label={`${count} ${label}`} title={`${count} ${label}`}>{count}</span>;
+}
+
 export function Seal({ children = "Completed" }: { children?: ReactNode }) {
   return <span className="bw-seal">{children}</span>;
 }

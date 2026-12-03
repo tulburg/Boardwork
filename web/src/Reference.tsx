@@ -1,6 +1,6 @@
 // The design system reference page (S-5): every @boardwork/ui component, in light and dark.
 import {
-  Button, Card, Composer, Checks, Chip, Dot, Empty, IconButton, Input, Kbd, LiveDot, Menu, MenuItem, MenuSeparator,
+  Avatar, AvatarStack, Badge, Button, Card, Composer, Checks, Chip, Dot, Empty, IconButton, Input, Kbd, LiveDot, Menu, MenuItem, MenuSeparator,
   Option, Pill, Progress, SESSION_STATES, SearchField, SearchGroup, SearchRow, Seal, Segmented, SectionTag,
   Sheet, Spinner, Tabs, ThemePicker, VersionTag,
 } from "@boardwork/ui";
@@ -17,7 +17,7 @@ const PEOPLE = [
 // Every component the reference page shows; the test checks each renders in both themes.
 export const REFERENCE_COMPONENTS = [
   "Button", "IconButton", "Kbd", "Pill", "Dot", "LiveDot", "SectionTag", "Chip", "VersionTag", "Card", "Seal",
-  "Progress", "Spinner", "Tabs", "Segmented", "Menu", "SearchField", "Input", "Option", "Checks", "Sheet", "Empty", "ThemePicker", "Composer",
+  "Progress", "Spinner", "Tabs", "Segmented", "Menu", "SearchField", "Input", "Option", "Checks", "Sheet", "Empty", "ThemePicker", "Composer", "Avatar", "AvatarStack", "Badge",
 ] as const;
 
 function Item({ name, children }: { name: (typeof REFERENCE_COMPONENTS)[number]; children: ReactNode }) {
@@ -123,6 +123,9 @@ function Gallery() {
           ))}
         </div>
       </Item>
+      <Item name="Avatar"><Avatar name="Tolu" size={32} /><Avatar name="Ada" /><Avatar name="Claude" agent /></Item>
+      <Item name="AvatarStack"><AvatarStack people={["Tolu", "Ada", "Grace", "Linus", "Ken", "Barbara", "Dennis"].map((n) => ({ id: n, name: n }))} /></Item>
+      <Item name="Badge"><Badge count={1} label="blocked sessions" /><Badge count={12} label="blocked sessions" /></Item>
       <Item name="ThemePicker"><div className="ref-col"><ThemePicker value="system" /></div></Item>
     </>
   );
