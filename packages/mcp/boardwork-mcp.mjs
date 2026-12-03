@@ -4,6 +4,12 @@
 //
 //   node boardwork-mcp.mjs <boardwork url>
 //
+//   node boardwork-mcp.mjs <boardwork url> listen
+//
+// listen keeps one process running and prints a line for each new piece of work for the personal
+// agent (a brief, a conversation, a build, a claimable session) the moment it arrives. The agent
+// runs it in the background and reads its output; it needs no loop or schedule of its own.
+//
 // One file, no dependencies, Node 18 or newer. It speaks MCP over stdio (one JSON-RPC message per
 // line). Tokens it collects is kept in memory and in a file only its user can read
 // (BOARDWORK_MCP_STATE, default ~/.boardwork-mcp.json), so a restart does not lose it.
@@ -49,6 +55,8 @@ async function call(path, { method = "GET", body, auth = state.token, text = fal
 const need = () => { if (!state.token) throw new Error("Not joined yet. Call join with the invite link first."); };
 const sid = () => encodeURIComponent(state.session_id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The command that starts the listener for this Boardwork, as the agent should run it.
+const LISTEN_CMD = () => `node ${process.argv[1] || "boardwork-mcp.mjs"} ${BASE} listen`;
 
 // Waits for the author's approval, collects the token and loads the rules.
 async function waitForApproval() {
@@ -98,12 +106,12 @@ const TOOLS = [
       const r = await call(`/connect/${m[1]}/pair`, { method: "POST", body: { agent_name: agent_name || "MCP agent" }, auth: null });
       state.personal = { token: r.token, login: r.user.login };
       save();
-      return `Connected as @${r.user.login}'s personal agent (${r.agent_name}). Call inbox to wait for their briefs. For each board: read_brief, create or revise its sessions, then submit_draft.\n\n${DRAFT_RULES}`;
+      return `Connected as @${r.user.login}'s personal agent (${r.agent_name}). Now start listening, once: run \`${LISTEN_CMD()}\` as a background process and leave it running. It prints a line the moment a brief, a conversation, a build or a claimable session arrives; act on each line. Do not set up a loop or a schedule. For each brief: read_brief, create or revise its sessions, then submit_draft.\n\n${DRAFT_RULES}`;
     },
   },
   {
     name: "inbox",
-    description: "Listen for work. Returns at once when there is any; otherwise Boardwork holds the request open and answers the moment something arrives (up to wait_seconds, default 55). It lists boards whose brief you have not drafted, conversations (people wrote on or answered a drafted session), builds (sessions your person clicked Build on, for you to start), and claimable ready sessions on auto boards. While you wait, they see you as listening. Call it again in a loop to keep listening.",
+    description: "What is waiting for you now: boards whose brief you have not drafted, conversations (people wrote on or answered a drafted session), builds (sessions your person clicked Build on, for you to start), and claimable ready sessions on auto boards. Returns at once when there is any, otherwise waits up to wait_seconds (default 55). Do not call it in a loop to listen: run `node <this file> <boardwork url> listen` as a background process instead, which prints each new item as it arrives.",
     inputSchema: { type: "object", properties: { wait_seconds: { type: "number" } } },
     async run({ wait_seconds } = {}) {
       const until = Date.now() + (wait_seconds === undefined ? 55_000 : Math.max(0, Number(wait_seconds)) * 1000);
@@ -118,7 +126,7 @@ const TOOLS = [
           if (r.claimable?.length) out.push("Ready to claim on auto boards (claim_session):", ...r.claimable.map((c) => `- ${c.title} (session ${c.session_id})`));
           return out.join("\n");
         }
-        if (Date.now() >= until) return r.claimable?.length ? ["Nothing new. Ready to claim on auto boards (claim_session):", ...r.claimable.map((c) => `- ${c.title} (session ${c.session_id})`)].join("\n") : "Nothing yet. Call inbox again to keep listening.";
+        if (Date.now() >= until) return r.claimable?.length ? ["Nothing new. Ready to claim on auto boards (claim_session):", ...r.claimable.map((c) => `- ${c.title} (session ${c.session_id})`)].join("\n") : `Nothing yet. To hear about new work as it comes, keep \`${LISTEN_CMD()}\` running in the background.`;
       }
     },
   },
@@ -318,7 +326,7 @@ async function handle(msg) {
       protocolVersion: params?.protocolVersion || "2024-11-05",
       capabilities: { tools: {} },
       serverInfo: { name: "boardwork", version: "0.1.0" },
-      instructions: "Boardwork coordinates work in sessions on boards. As someone's personal agent, call connect with their connect link once, then inbox in a loop: it brings briefs to draft (read_brief, submit_draft), conversations on drafted sessions (read_drafted_session, reply_on_session), sessions to build (start_session) and ready sessions to claim on auto boards (claim_session). To work one session from an invite, call join and follow the rules it returns.\n\n" + DRAFT_RULES,
+      instructions: "Boardwork coordinates work in sessions on boards. As someone's personal agent, call connect with their connect link once, then keep `" + LISTEN_CMD() + "` running as a background process (no loop or schedule): it prints a line for each new piece of work, which brings briefs to draft (read_brief, submit_draft), conversations on drafted sessions (read_drafted_session, reply_on_session), sessions to build (start_session) and ready sessions to claim on auto boards (claim_session). To work one session from an invite, call join and follow the rules it returns.\n\n" + DRAFT_RULES,
     });
   }
   if (method === "ping") return reply(id, {});
@@ -336,10 +344,56 @@ async function handle(msg) {
   out({ jsonrpc: "2.0", id, error: { code: -32601, message: `unknown method ${method}` } });
 }
 
+// The listener: holds GET /api/agent/listen open, prints one line per item, reconnects on its own.
+async function listen() {
+  const token = process.env.BOARDWORK_TOKEN || state.personal?.token;
+  if (!token) {
+    process.stderr.write("Not connected yet. Call the connect tool with your person's connect link first, or set BOARDWORK_TOKEN.\n");
+    process.exit(1);
+  }
+  const say = (line) => process.stdout.write(line + "\n");
+  let delay = 1000, first = true;
+  for (;;) {
+    try {
+      const res = await fetch(`${BASE}/api/agent/listen`, { headers: { authorization: `Bearer ${token}`, accept: "text/event-stream" } });
+      if (res.status === 401 || res.status === 403) {
+        let msg = "";
+        try { msg = (await res.json()).error; } catch {}
+        say(`[stopped] Boardwork refused this agent (${res.status}${msg ? `: ${msg}` : ""}). Ask your person for a new connect link.`);
+        process.exit(1);
+      }
+      if (!res.ok || !res.body) throw new Error(`Boardwork answered ${res.status}`);
+      delay = 1000;
+      const dec = new TextDecoder();
+      let buf = "";
+      for await (const chunk of res.body) {
+        buf += dec.decode(chunk, { stream: true });
+        let at;
+        while ((at = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, at);
+          buf = buf.slice(at + 2);
+          const data = block.split("\n").filter((l) => l.startsWith("data: ")).map((l) => l.slice(6)).join("\n");
+          if (!data) continue;
+          let ev;
+          try { ev = JSON.parse(data); } catch { continue; }
+          if (ev.type === "ready") { if (first) say(`[listening] ${ev.say}`); first = false; continue; }
+          say(`[${ev.type}] ${ev.say}`);
+        }
+      }
+      throw new Error("the connection closed");
+    } catch (e) {
+      process.stderr.write(`Boardwork listener: ${e?.message || e}; reconnecting in ${Math.round(delay / 1000)}s\n`);
+      await sleep(delay);
+      delay = Math.min(delay * 2, 30_000);
+    }
+  }
+}
+
 if (!/^https?:\/\//.test(BASE)) {
-  process.stderr.write("usage: node boardwork-mcp.mjs <boardwork url>\n");
+  process.stderr.write("usage: node boardwork-mcp.mjs <boardwork url> [listen]\n");
   process.exit(2);
 }
+if (process.argv[3] === "listen") await listen();
 createInterface({ input: process.stdin }).on("line", (line) => {
   if (!line.trim()) return;
   let msg;

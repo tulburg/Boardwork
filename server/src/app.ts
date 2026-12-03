@@ -37,6 +37,8 @@ const api: [string, RegExp, Handler][] = [
   ["DELETE", /^\/api\/agent$/, (_r, _a, p) => personal.disconnect(p)],
   ["POST", /^\/api\/agent\/pairings$/, (_r, _a, p) => personal.startPairing(p)],
   ["GET", /^\/api\/agent\/inbox$/, (r, _a, p) => personal.inbox(r, p)],
+  ["GET", /^\/api\/agent\/listen$/, (r, _a, p) => personal.listen(r, p)],
+  ["GET", /^\/api\/agent\/listen$/, (r, _a, p) => personal.listen(r, p)],
   ["GET", /^\/api\/agent\/boards\/([\w-]+)$/, (_r, [id], p) => personal.board(id!, p)],
   ["POST", /^\/api\/agent\/boards\/([\w-]+)\/draft$/, (r, [id], p) => personal.draft(r, id!, p)],
   // S-31: drafted sessions the agent talks on, and sessions it claims or is given to build.

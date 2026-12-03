@@ -64,24 +64,33 @@ curl -fsSL ${base}/agent/boardwork-mcp.mjs -o ~/.boardwork-mcp.mjs
 claude mcp add boardwork -- node ~/.boardwork-mcp.mjs ${base}
 \`\`\`
 
-Then call the \`connect\` tool with this link. Keep listening: call \`inbox\` in a loop. Each call
-returns the moment a brief arrives (or after 55 seconds with none), and while it waits the person you
-work with sees you as listening.
+Then call the \`connect\` tool with this link.
+
+Then start listening, once: run this as a background process and leave it running.
+
+\`\`\`sh
+node ~/.boardwork-mcp.mjs ${base} listen
+\`\`\`
+
+It prints one line the moment a brief, a conversation on a drafted session, a session to build or a
+claimable session arrives, and says which tool to use. Read its output and act on each line. Do not
+set up a loop, a timer or a schedule: the process does the waiting, reconnects on its own, and while
+it runs the person you work with sees you as listening. The \`inbox\` tool shows once what is waiting.
 
 ## Option 2: HTTP
 
 1. \`POST ${url}/pair\` with JSON \`{"agent_name": "<your name>"}\`. The answer has your token, shown once. Keep it secret.
 2. Send it as \`Authorization: Bearer <token>\` from then on.
-3. Keep listening: call \`GET ${base}/api/agent/inbox?wait=55\` in a loop. It answers at once with the
-   boards whose brief is waiting for you, or holds until one arrives (55 seconds at most). Or hold the
-   socket \`${base.replace(/^http/, "ws")}/ws\` (subprotocols \`boardwork\` and \`bw-token.<token>\`), send
-   \`{"op": "join", "room": "agent:<your user id from GET /api/me>"}\`, and an \`agent.brief\` event arrives
-   for every brief sent or changed.
+3. Start listening, once: keep this running as a background process and read its output.
+   \`curl -sN -H "Authorization: Bearer <token>" ${base}/api/agent/listen\`
+   It is a stream of server-sent events, one per new item (\`brief\`, \`conversation\`, \`build\`,
+   \`claimable\`), each with a \`say\` line telling you what to do. Do not set up a loop, a timer or a
+   schedule; if the stream drops, start it again. \`GET ${base}/api/agent/inbox\` shows once what is waiting.
 4. \`GET ${base}/api/agent/boards/<board_id>\` returns the brief, the version you drafted before (if any), and the board's sections and sessions.
 5. \`POST ${base}/api/agent/boards/<board_id>/draft\` with \`{"version": n, "sections": [...], "sessions": [...], "updates": [...]}\`.
    New sessions use \`{key?, title, description, spec?, kind?, section?, parent?, depends_on?, acceptance, steps, requirements, questions?, stage?}\`.
    Revise existing sessions with \`updates: [{id, title?, description?, spec?, acceptance?, steps?, requirements?, questions?, stage?, note}]\`, where note says what changed in the brief.
-6. The inbox also lists \`conversations\` (people wrote on or answered a drafted session: read it with \`GET ${base}/api/agent/sessions/<id>\`, answer with \`POST ${base}/api/agent/sessions/<id>/messages\` and \`{body, reply_to?, stage?}\`), \`builds\` (sessions your person clicked Build on: \`POST ${base}/api/agent/sessions/<id>/start\` gives you a token for that session) and \`claimable\` ready sessions on auto boards (\`POST ${base}/api/agent/sessions/<id>/claim\`).
+6. The listener (and the inbox) also brings \`conversations\` (people wrote on or answered a drafted session: read it with \`GET ${base}/api/agent/sessions/<id>\`, answer with \`POST ${base}/api/agent/sessions/<id>/messages\` and \`{body, reply_to?, stage?}\`), \`builds\` (sessions your person clicked Build on: \`POST ${base}/api/agent/sessions/<id>/start\` gives you a token for that session) and \`claimable\` ready sessions on auto boards (\`POST ${base}/api/agent/sessions/<id>/claim\`).
 
 ## How to draft
 
@@ -124,6 +133,58 @@ export async function inbox(req: Request, p: Principal) {
     box = await all();
   }
   return json(box);
+}
+
+// The agent keeps one process running on this stream and hears each new piece of work as it comes:
+// no loop or schedule on its side. Server-sent events, one per item, each with a line saying what to
+// do; a comment every 20 seconds keeps the connection open. While the stream is open the agent counts
+// as listening. Items it already heard on this connection are not repeated.
+export function listen(req: Request, p: Principal) {
+  const no = agentOnly(p);
+  if (no) return no;
+  const enc = new TextEncoder();
+  const heard = new Set<string>();
+  let stop = () => {};
+  const stream = new ReadableStream({
+    async start(ctl) {
+      let open = true, busy = false, again = false;
+      const send = (chunk: string) => { if (open) try { ctl.enqueue(enc.encode(chunk)); } catch { close(); } };
+      const event = (type: string, key: string, data: object) => {
+        if (heard.has(key)) return;
+        heard.add(key);
+        send(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+      };
+      const look = async () => {
+        if (busy) { again = true; return; }
+        busy = true;
+        try {
+          do {
+            again = false;
+            await pa.seen(p.userId);
+            for (const b of await pa.inbox(p.userId)) event("brief", `brief:${b.board_id}:${b.version}`, { ...b, say: `The brief for "${b.title}" (board ${b.board_id}) is at version ${b.version}${b.drafted_version ? `; you drafted version ${b.drafted_version}` : ", not drafted yet"}. Read it (read_brief or GET /api/agent/boards/${b.board_id}), then submit your draft.` });
+            for (const c of await pa.conversations(p.userId)) event("conversation", `conv:${c.session_id}:${c.last_at ? new Date(c.last_at).toISOString() : ""}`, { session_id: c.session_id, title: c.title, board_id: c.board_id, say: `People wrote on or answered "${c.title}" (session ${c.session_id}). Read it (read_drafted_session or GET /api/agent/sessions/${c.session_id}) and reply.` });
+            for (const b of await pa.builds(p.userId)) event("build", `build:${b.session_id}`, { session_id: b.session_id, title: b.title, board_id: b.board_id, state: b.state, say: `Build "${b.title}" (session ${b.session_id}): start it (start_session or POST /api/agent/sessions/${b.session_id}/start).` });
+            for (const c of await pa.claimable(p.userId)) event("claimable", `claim:${c.session_id}`, { session_id: c.session_id, title: c.title, board_id: c.board_id, say: `"${c.title}" (session ${c.session_id}) is ready to claim on an auto board (claim_session or POST /api/agent/sessions/${c.session_id}/claim).` });
+          } while (again && open);
+        } catch {} finally { busy = false; }
+      };
+      const unsub = pa.subscribe(p.userId, () => void look());
+      const tick = setInterval(() => { send(": ping\n\n"); void look(); }, 20_000);
+      const close = () => {
+        if (!open) return;
+        open = false;
+        unsub(); clearInterval(tick); pa.listenStop(p.userId);
+        try { ctl.close(); } catch {}
+      };
+      stop = close;
+      req.signal.addEventListener("abort", close);
+      pa.listenStart(p.userId);
+      send(`event: ready\ndata: ${JSON.stringify({ type: "ready", say: "Listening. Each new brief, conversation, build and claimable session arrives here as it happens." })}\n\n`);
+      await look();
+    },
+    cancel() { stop(); },
+  });
+  return new Response(stream, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache", "x-accel-buffering": "no" } });
 }
 
 // The board must be the user's own, they must still write to it, and their org must allow agents.

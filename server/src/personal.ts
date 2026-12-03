@@ -53,7 +53,19 @@ export function waitForBrief(userId: string, ms: number, signal?: AbortSignal): 
   });
 }
 
-const wake = (userId: string) => { for (const w of [...(waiters.get(userId) ?? [])]) w(); };
+// Listener streams (GET /api/agent/listen) stay subscribed; every wake tells them to look again.
+const streams = new Map<string, Set<() => void>>();
+export function subscribe(userId: string, fn: () => void) {
+  const set = streams.get(userId) ?? new Set();
+  streams.set(userId, set);
+  set.add(fn);
+  return () => { set.delete(fn); if (!set.size) streams.delete(userId); };
+}
+
+const wake = (userId: string) => {
+  for (const w of [...(waiters.get(userId) ?? [])]) w();
+  for (const f of [...(streams.get(userId) ?? [])]) f();
+};
 
 // A brief was sent or changed: tell the board owner's agent at once.
 export async function briefSent(boardId: string, version: number, actor: string) {
@@ -158,7 +170,10 @@ export async function builds(userId: string) {
 
 // S-31: drafted sessions on the user's boards where people wrote or answered since the agent last did.
 export async function conversations(userId: string) {
-  return sql`select s.id as session_id, s.title, s.board_id from sessions s
+  return sql`select s.id as session_id, s.title, s.board_id,
+      greatest((select max(e.created_at) from timeline_entries e where e.session_id = s.id and not e.by_agent and e.kind in ('message', 'reply')),
+               (select max(q.answered_at) from session_questions q where q.session_id = s.id)) as last_at
+    from sessions s
     join board_members m on m.board_id = s.board_id and m.user_id = ${userId} and m.role = 'owner' and m.status = 'active'
     cross join lateral (select coalesce(max(e.created_at), 'epoch') as at from timeline_entries e where e.session_id = s.id and e.by_agent) a
     where s.state = 'pending' and (

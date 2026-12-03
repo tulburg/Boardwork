@@ -81,8 +81,11 @@ new brief version goes back to the board owner's agent. The MCP server wraps thi
 
 Everything about the pair is live (S-30). Pairing, unpairing and whether the agent is listening
 arrive on the user's socket room `user:<id>` (`agent.paired`, `agent.unpaired`, `agent.presence`).
-The agent listens by holding `GET /api/agent/inbox?wait=55` in a loop, or the socket room
-`agent:<user id>`, which gets `agent.brief` the moment a brief is sent or edited. The web dev
+The agent listens by keeping one process running, not by looping or scheduling:
+`node boardwork-mcp.mjs <url> listen` (or `curl -N` on `GET /api/agent/listen`, a stream of
+server-sent events) prints a line for each new brief, conversation, build and claimable session the
+moment it arrives. `GET /api/agent/inbox` shows once what is waiting, and the socket room
+`agent:<user id>` gets `agent.brief` the moment a brief is sent or edited. The web dev
 proxy passes an agent's token (Bearer header or `bw-token.` subprotocol) through to the socket.
 
 Design, review and build are stages of each session, not modes of the board (S-31, D-19, D-20). A

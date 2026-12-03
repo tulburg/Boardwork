@@ -243,3 +243,70 @@ describe("realtime", () => {
     expect(await closed).toBe(4003);
   });
 });
+
+// The agent keeps one process running and hears each new piece of work: no loop or schedule.
+describe("listening with a running process", () => {
+  test("the listen stream sends each new brief once, counts as listening, and stops when closed", async () => {
+    const { u, agent } = await paired("Codex");
+    const ctl = new AbortController();
+    const res = await fetch(`${base}/api/agent/listen`, { headers: { authorization: `Bearer ${agent}` }, signal: ctl.signal, tls: { rejectUnauthorized: false } } as any);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const reader = res.body!.getReader(), dec = new TextDecoder();
+    let buf = "";
+    const next = async () => {
+      for (;;) {
+        const at = buf.indexOf("\n\n");
+        if (at >= 0) {
+          const block = buf.slice(0, at); buf = buf.slice(at + 2);
+          const data = block.split("\n").find((l) => l.startsWith("data: "));
+          if (data) return JSON.parse(data.slice(6));
+          continue;
+        }
+        const { value, done } = await reader.read();
+        if (done) throw new Error("closed");
+        buf += dec.decode(value, { stream: true });
+      }
+    };
+    try {
+      expect((await next()).type).toBe("ready");
+      expect((await api(base, "/api/agent", { token: u.token })).data.agent.listening).toBe(true);
+      const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Notes app" } })).data.board.id;
+      const ev = await next();
+      expect(ev).toMatchObject({ type: "brief", board_id: b, version: 1 });
+      expect(ev.say).toContain("not drafted yet");
+      await api(base, `/api/boards/${b}/brief`, { method: "PUT", token: u.token, body: { markdown: "# Notes app\n\nWith tags." } });
+      expect(await next()).toMatchObject({ type: "brief", board_id: b, version: 2 });
+    } finally { ctl.abort(); }
+    await Bun.sleep(300);
+    expect((await api(base, "/api/agent", { token: u.token })).data.agent.listening).toBe(false);
+    // Only the personal agent listens.
+    expect((await api(base, "/api/agent/listen", { token: u.token })).status).toBe(403);
+  });
+
+  test("the CLI's listen command prints a line for each new brief as it arrives", async () => {
+    const { u, agent } = await paired("Claude Code");
+    const child = spawn("node", [new URL("../../packages/mcp/boardwork-mcp.mjs", import.meta.url).pathname, base, "listen"], {
+      env: { ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: "0", BOARDWORK_TOKEN: agent, BOARDWORK_MCP_STATE: join(mkdtempSync(join(tmpdir(), "bw-mcp-")), "s.json"), NODE_NO_WARNINGS: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const lines: string[] = [];
+    const waiters: (() => void)[] = [];
+    createInterface({ input: child.stdout! }).on("line", (l) => { lines.push(l); waiters.splice(0).forEach((w) => w()); });
+    const line = async (has: string) => { while (!lines.some((l) => l.includes(has))) await new Promise<void>((r) => waiters.push(r)); return lines.find((l) => l.includes(has))!; };
+    try {
+      expect(await line("[listening]")).toContain("Listening");
+      const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Recipes" } })).data.board.id;
+      expect(await line("[brief]")).toContain(`board ${b}`);
+      expect(lines.filter((l) => l.startsWith("[brief]"))).toHaveLength(1);
+    } finally { child.kill(); }
+  }, 15_000);
+
+  test("the connect instructions say to keep the listener running, not to loop", async () => {
+    const u = await user();
+    const link = (await api(base, "/api/agent/pairings", { method: "POST", token: u.token })).data.url as string;
+    const text = await (await fetch(`${base}/connect/${codeOf(link)}`, { tls: { rejectUnauthorized: false } } as any)).text();
+    expect(text).toMatch(/node ~\/.boardwork-mcp.mjs \S+ listen/);
+    expect(text).toContain("/api/agent/listen");
+    expect(text).not.toContain("in a loop");
+  });
+});
