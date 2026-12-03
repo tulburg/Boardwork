@@ -1,0 +1,5 @@
+/* @boardwork/ui: fonts, tokens, base styles and components. Import this once per app. */
+@import "./fonts.css";
+@import "./tokens.css";
+@import "./base.css";
+@import "./components.css";

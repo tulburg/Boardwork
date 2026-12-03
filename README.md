@@ -12,6 +12,7 @@ This repo holds the whole app in one tree:
 | --- | --- |
 | `server/` | Bun server (API and realtime sockets) |
 | `web/` | React web app |
+| `packages/ui/` | Design system: tokens, fonts and components ([docs](docs/design-system.md)) |
 | `desktop/` | Tauri desktop shell around the web app |
 | `assets/icon.png` | The app icon source; every other icon is built from it |
 
@@ -30,7 +31,7 @@ Then, each in its own terminal:
 
 ```bash
 bun run dev:server    # http://localhost:4000 (GET /health, realtime socket at /ws)
-bun run dev:web       # http://localhost:3000
+bun run dev:web       # http://localhost:3000, design system reference at /ui
 bun run dev:desktop   # desktop window showing the web app; start dev:web first
 ```
 

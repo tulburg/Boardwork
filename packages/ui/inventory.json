@@ -1,0 +1,1144 @@
+{
+  "source": "Spill ui/app.css",
+  "fonts": [
+    "Geist, -apple-system, system-ui, sans-serif",
+    "\"Geist Mono\", ui-monospace, monospace",
+    "\"Geist Mono\", monospace",
+    "inherit"
+  ],
+  "tokens": [
+    {
+      "name": "--canvas",
+      "light": "#f6f6f4",
+      "dark": "#111113",
+      "decision": "keep",
+      "note": "Neutral ramp. Within a step of Unslop's graphite ramp; muted text passes 4.5:1 on card."
+    },
+    {
+      "name": "--dot",
+      "light": "#d9d9d4",
+      "dark": "#26262b",
+      "decision": "change",
+      "note": "Board backgrounds are plain gray with no dots (D-12). Kept only for the design canvas."
+    },
+    {
+      "name": "--card",
+      "light": "#ffffff",
+      "dark": "#1a1a1d",
+      "decision": "keep",
+      "note": "Neutral ramp. Within a step of Unslop's graphite ramp; muted text passes 4.5:1 on card."
+    },
+    {
+      "name": "--border",
+      "light": "#e4e4e7",
+      "dark": "#2c2c31",
+      "decision": "keep",
+      "note": "Neutral ramp. Within a step of Unslop's graphite ramp; muted text passes 4.5:1 on card."
+    },
+    {
+      "name": "--line",
+      "light": "#d4d4d8",
+      "dark": "#3f3f46",
+      "decision": "keep",
+      "note": "Neutral ramp. Within a step of Unslop's graphite ramp; muted text passes 4.5:1 on card."
+    },
+    {
+      "name": "--text",
+      "light": "#18181b",
+      "dark": "#f4f4f5",
+      "decision": "keep",
+      "note": "Neutral ramp. Within a step of Unslop's graphite ramp; muted text passes 4.5:1 on card."
+    },
+    {
+      "name": "--text-2",
+      "light": "#3f3f46",
+      "dark": "#d4d4d8",
+      "decision": "keep",
+      "note": "Neutral ramp. Within a step of Unslop's graphite ramp; muted text passes 4.5:1 on card."
+    },
+    {
+      "name": "--muted",
+      "light": "#71717a",
+      "dark": "#a1a1aa",
+      "decision": "keep",
+      "note": "Neutral ramp. Within a step of Unslop's graphite ramp; muted text passes 4.5:1 on card."
+    },
+    {
+      "name": "--faint",
+      "light": "#a1a1aa",
+      "dark": "#71717a",
+      "decision": "keep",
+      "note": "Neutral ramp. Within a step of Unslop's graphite ramp; muted text passes 4.5:1 on card."
+    },
+    {
+      "name": "--inset",
+      "light": "#f4f4f5",
+      "dark": "#232327",
+      "decision": "keep",
+      "note": "Neutral ramp. Within a step of Unslop's graphite ramp; muted text passes 4.5:1 on card."
+    },
+    {
+      "name": "--done-bg",
+      "light": "#fafafa",
+      "dark": "#161618",
+      "decision": "keep",
+      "note": "Completed cards."
+    },
+    {
+      "name": "--done-border",
+      "light": "#ededef",
+      "dark": "#232327",
+      "decision": "keep",
+      "note": "Completed cards."
+    },
+    {
+      "name": "--badge-ring",
+      "light": "#f4f4f0",
+      "dark": "#111113",
+      "decision": "keep",
+      "note": "Surface helpers for rings, glass, sheens and shadows."
+    },
+    {
+      "name": "--on-ink",
+      "light": "#ffffff",
+      "dark": "#18181b",
+      "decision": "keep",
+      "note": "Surface helpers for rings, glass, sheens and shadows."
+    },
+    {
+      "name": "--on-color",
+      "light": "#ffffff",
+      "dark": "#ffffff",
+      "decision": "keep",
+      "note": "Surface helpers for rings, glass, sheens and shadows."
+    },
+    {
+      "name": "--glass",
+      "light": "rgba(255, 255, 255, 0.92)",
+      "dark": "rgba(26, 26, 29, 0.92)",
+      "decision": "keep",
+      "note": "Surface helpers for rings, glass, sheens and shadows."
+    },
+    {
+      "name": "--sheen",
+      "light": "rgba(255, 255, 255, 0.75)",
+      "dark": "rgba(24, 24, 27, 0.35)",
+      "decision": "keep",
+      "note": "Surface helpers for rings, glass, sheens and shadows."
+    },
+    {
+      "name": "--sheen-hi",
+      "light": "rgba(255, 255, 255, 0.85)",
+      "dark": "rgba(255, 255, 255, 0.16)",
+      "decision": "keep",
+      "note": "Surface helpers for rings, glass, sheens and shadows."
+    },
+    {
+      "name": "--seal-edge",
+      "light": "rgba(255, 255, 255, 0.25)",
+      "dark": "rgba(255, 255, 255, 0.25)",
+      "decision": "keep",
+      "note": "Surface helpers for rings, glass, sheens and shadows."
+    },
+    {
+      "name": "--ring-2",
+      "light": "#3f3f46",
+      "dark": "#a1a1aa",
+      "decision": "change",
+      "note": "The running border now takes the building agent's color (D-12), set with --agent on the card. Kept as the default ink sweep."
+    },
+    {
+      "name": "--ring-3",
+      "light": "#a1a1aa",
+      "dark": "#52525b",
+      "decision": "change",
+      "note": "The running border now takes the building agent's color (D-12), set with --agent on the card. Kept as the default ink sweep."
+    },
+    {
+      "name": "--glint",
+      "light": "#ffffff",
+      "dark": "#ffffff",
+      "decision": "change",
+      "note": "The running border now takes the building agent's color (D-12), set with --agent on the card. Kept as the default ink sweep."
+    },
+    {
+      "name": "--ink-rgb",
+      "light": "24, 24, 27",
+      "dark": "244, 244, 245",
+      "decision": "keep",
+      "note": "Surface helpers for rings, glass, sheens and shadows."
+    },
+    {
+      "name": "--shadow-rgb",
+      "light": "24, 24, 27",
+      "dark": "0, 0, 0",
+      "decision": "keep",
+      "note": "Surface helpers for rings, glass, sheens and shadows."
+    },
+    {
+      "name": "--amber",
+      "light": "#f59e0b",
+      "dark": "#f59e0b",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--amber-strong",
+      "light": "#d97706",
+      "dark": "#fbbf24",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--amber-text",
+      "light": "#b45309",
+      "dark": "#fbbf24",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--amber-bg",
+      "light": "#fffbeb",
+      "dark": "#30271b",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--amber-hover",
+      "light": "#fffdf5",
+      "dark": "#27221c",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--amber-fill",
+      "light": "#fef3c7",
+      "dark": "#41321a",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--amber-soft",
+      "light": "#fde6b0",
+      "dark": "#5c4218",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--amber-line",
+      "light": "#f5d08a",
+      "dark": "#724f16",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--amber-box",
+      "light": "#d4b47a",
+      "dark": "#926313",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--amber-rgb",
+      "light": "245, 158, 11",
+      "dark": "245, 158, 11",
+      "decision": "keep",
+      "note": "Blocked and needs-you state."
+    },
+    {
+      "name": "--green",
+      "light": "#22a55b",
+      "dark": "#22c55e",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-strong",
+      "light": "#16a34a",
+      "dark": "#16a34a",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-text",
+      "light": "#15803d",
+      "dark": "#4ade80",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-ink",
+      "light": "#14532d",
+      "dark": "#bbf7d0",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-fill",
+      "light": "#dcfce7",
+      "dark": "#1b3527",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-fill-2",
+      "light": "#bbf7d0",
+      "dark": "#1c462e",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-bg",
+      "light": "#eaf7ef",
+      "dark": "#1b2f25",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-bg-2",
+      "light": "#f5fbf7",
+      "dark": "#1a2421",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-wash",
+      "light": "#f0fdf4",
+      "dark": "#1b2b24",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-rgb",
+      "light": "22, 163, 74",
+      "dark": "34, 197, 94",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--green-2-rgb",
+      "light": "34, 165, 91",
+      "dark": "34, 197, 94",
+      "decision": "keep",
+      "note": "Completed and approved state, and the positive semantic color."
+    },
+    {
+      "name": "--teal",
+      "light": "#0d9488",
+      "dark": "#2dd4bf",
+      "decision": "keep",
+      "note": "Recorded decisions."
+    },
+    {
+      "name": "--teal-text",
+      "light": "#0f766e",
+      "dark": "#2dd4bf",
+      "decision": "keep",
+      "note": "Recorded decisions."
+    },
+    {
+      "name": "--teal-line",
+      "light": "#14b8a6",
+      "dark": "#2dd4bf",
+      "decision": "keep",
+      "note": "Recorded decisions."
+    },
+    {
+      "name": "--teal-border",
+      "light": "#99d9cf",
+      "dark": "#185954",
+      "decision": "keep",
+      "note": "Recorded decisions."
+    },
+    {
+      "name": "--teal-soft",
+      "light": "#ccf0ea",
+      "dark": "#18423f",
+      "decision": "keep",
+      "note": "Recorded decisions."
+    },
+    {
+      "name": "--teal-muted",
+      "light": "#5ea89d",
+      "dark": "#5fb8ac",
+      "decision": "keep",
+      "note": "Recorded decisions."
+    },
+    {
+      "name": "--teal-bg",
+      "light": "#f0fdfa",
+      "dark": "#192a2b",
+      "decision": "keep",
+      "note": "Recorded decisions."
+    },
+    {
+      "name": "--teal-rgb",
+      "light": "13, 148, 136",
+      "dark": "45, 212, 191",
+      "decision": "keep",
+      "note": "Recorded decisions."
+    },
+    {
+      "name": "--indigo",
+      "light": "#6366f1",
+      "dark": "#818cf8",
+      "decision": "change",
+      "note": "One accent, used for focus rings, selection and links only. Unslop flags blue-violet fills, so it no longer fills pills."
+    },
+    {
+      "name": "--indigo-line",
+      "light": "#818cf8",
+      "dark": "#a5b4fc",
+      "decision": "change",
+      "note": "One accent, used for focus rings, selection and links only. Unslop flags blue-violet fills, so it no longer fills pills."
+    },
+    {
+      "name": "--indigo-text",
+      "light": "#4f46e5",
+      "dark": "#a5b4fc",
+      "decision": "change",
+      "note": "One accent, used for focus rings, selection and links only. Unslop flags blue-violet fills, so it no longer fills pills."
+    },
+    {
+      "name": "--indigo-bg",
+      "light": "#eef0ff",
+      "dark": "#24253b",
+      "decision": "change",
+      "note": "One accent, used for focus rings, selection and links only. Unslop flags blue-violet fills, so it no longer fills pills."
+    },
+    {
+      "name": "--indigo-bg-2",
+      "light": "#eef0fe",
+      "dark": "#272843",
+      "decision": "change",
+      "note": "One accent, used for focus rings, selection and links only. Unslop flags blue-violet fills, so it no longer fills pills."
+    },
+    {
+      "name": "--indigo-rgb",
+      "light": "99, 102, 241",
+      "dark": "129, 140, 248",
+      "decision": "change",
+      "note": "One accent, used for focus rings, selection and links only. Unslop flags blue-violet fills, so it no longer fills pills."
+    },
+    {
+      "name": "--violet-line",
+      "light": "#c4b5fd",
+      "dark": "#523b8a",
+      "decision": "keep",
+      "note": "Design-kind tags."
+    },
+    {
+      "name": "--violet-text",
+      "light": "#6d28d9",
+      "dark": "#c4b5fd",
+      "decision": "keep",
+      "note": "Design-kind tags."
+    },
+    {
+      "name": "--holo-a",
+      "light": "rgba(186, 230, 253, 0.35)",
+      "dark": "rgba(74, 222, 128, 0.07)",
+      "decision": "change",
+      "note": "Only on the completed seal's sheen, not on card surfaces (Unslop: no hue gradients on surfaces)."
+    },
+    {
+      "name": "--holo-b",
+      "light": "rgba(221, 214, 254, 0.3)",
+      "dark": "rgba(45, 212, 191, 0.05)",
+      "decision": "change",
+      "note": "Only on the completed seal's sheen, not on card surfaces (Unslop: no hue gradients on surfaces)."
+    },
+    {
+      "name": "--holo-a-hi",
+      "light": "rgba(186, 230, 253, 0.45)",
+      "dark": "rgba(74, 222, 128, 0.16)",
+      "decision": "change",
+      "note": "Only on the completed seal's sheen, not on card surfaces (Unslop: no hue gradients on surfaces)."
+    },
+    {
+      "name": "--holo-b-hi",
+      "light": "rgba(221, 214, 254, 0.45)",
+      "dark": "rgba(45, 212, 191, 0.14)",
+      "decision": "change",
+      "note": "Only on the completed seal's sheen, not on card surfaces (Unslop: no hue gradients on surfaces)."
+    },
+    {
+      "name": "--red",
+      "light": "#dc2626",
+      "dark": "#ef4444",
+      "decision": "keep",
+      "note": "Errors, rejection and the negative semantic color."
+    },
+    {
+      "name": "--red-text",
+      "light": "#b91c1c",
+      "dark": "#f87171",
+      "decision": "keep",
+      "note": "Errors, rejection and the negative semantic color."
+    },
+    {
+      "name": "--red-ink",
+      "light": "#7f1d1d",
+      "dark": "#fecaca",
+      "decision": "keep",
+      "note": "Errors, rejection and the negative semantic color."
+    },
+    {
+      "name": "--red-bg",
+      "light": "#fef2f2",
+      "dark": "#2f1e21",
+      "decision": "keep",
+      "note": "Errors, rejection and the negative semantic color."
+    },
+    {
+      "name": "--red-fill",
+      "light": "#fee2e2",
+      "dark": "#3c2123",
+      "decision": "keep",
+      "note": "Errors, rejection and the negative semantic color."
+    },
+    {
+      "name": "--red-line",
+      "light": "#fca5a5",
+      "dark": "#7a2d2f",
+      "decision": "keep",
+      "note": "Errors, rejection and the negative semantic color."
+    },
+    {
+      "name": "--red-line-2",
+      "light": "#fecaca",
+      "dark": "#5a2729",
+      "decision": "keep",
+      "note": "Errors, rejection and the negative semantic color."
+    },
+    {
+      "name": "--red-line-3",
+      "light": "#f5c2c2",
+      "dark": "#65292b",
+      "decision": "keep",
+      "note": "Errors, rejection and the negative semantic color."
+    },
+    {
+      "name": "--red-rgb",
+      "light": "239, 68, 68",
+      "dark": "248, 113, 113",
+      "decision": "keep",
+      "note": "Errors, rejection and the negative semantic color."
+    },
+    {
+      "name": "--sec-1",
+      "light": "#8b5cf6",
+      "dark": "#a78bfa",
+      "decision": "keep",
+      "note": "Section tag colors (D-13)."
+    },
+    {
+      "name": "--sec-2",
+      "light": "#3b82f6",
+      "dark": "#60a5fa",
+      "decision": "keep",
+      "note": "Section tag colors (D-13)."
+    },
+    {
+      "name": "--sec-3",
+      "light": "#f97316",
+      "dark": "#fb923c",
+      "decision": "keep",
+      "note": "Section tag colors (D-13)."
+    },
+    {
+      "name": "--sec-4",
+      "light": "#14b8a6",
+      "dark": "#2dd4bf",
+      "decision": "keep",
+      "note": "Section tag colors (D-13)."
+    },
+    {
+      "name": "--sec-5",
+      "light": "#ec4899",
+      "dark": "#f472b6",
+      "decision": "keep",
+      "note": "Section tag colors (D-13)."
+    },
+    {
+      "name": "--sec-6",
+      "light": "#84cc16",
+      "dark": "#a3e635",
+      "decision": "keep",
+      "note": "Section tag colors (D-13)."
+    },
+    {
+      "name": "--col1",
+      "light": "280px",
+      "dark": "280px",
+      "decision": "change",
+      "note": "Spill's tree columns become --card-w: 440px, Boardwork's session card width (D-10)."
+    },
+    {
+      "name": "--col",
+      "light": "360px",
+      "dark": "360px",
+      "decision": "change",
+      "note": "Spill's tree columns become --card-w: 440px, Boardwork's session card width (D-10)."
+    },
+    {
+      "name": "--gutter",
+      "light": "64px",
+      "dark": "64px",
+      "decision": "change",
+      "note": "Becomes --edge: 32px, the consistent board edge (D-11)."
+    }
+  ],
+  "components": [
+    {
+      "name": "Button",
+      "decision": "change",
+      "becomes": "Button",
+      "note": "Kept the 32px ink primary. Press now scales to 0.97 (Emil Kowalski) instead of an inset shadow; flex: 1 removed so buttons size to their label; hover only on hover-capable pointers.",
+      "classes": [
+        "btn"
+      ]
+    },
+    {
+      "name": "Small key button",
+      "decision": "keep",
+      "becomes": "IconButton",
+      "note": "24px square, 6px radius.",
+      "classes": [
+        "kb"
+      ]
+    },
+    {
+      "name": "Keycap",
+      "decision": "keep",
+      "becomes": "Kbd",
+      "note": "Mono 12px keycap, 4px radius.",
+      "classes": [
+        "kbd"
+      ]
+    },
+    {
+      "name": "Top bar",
+      "decision": "change",
+      "becomes": "Topbar (S-7)",
+      "note": "Spill's floating pill bar becomes a full-width 52px header with 32px edges (D-11); ported with the dashboard.",
+      "classes": [
+        "chrome",
+        "logo",
+        "pm-btn",
+        "project",
+        "tb-sep",
+        "topbar"
+      ]
+    },
+    {
+      "name": "Menu",
+      "decision": "keep",
+      "becomes": "Menu, MenuItem, MenuSeparator",
+      "note": "14px panel radius with 8px rows inside 6px padding (nested radius). Opens with a 3px rise over 160ms.",
+      "classes": [
+        "pm-head",
+        "pm-item",
+        "pm-sep",
+        "pm-sub",
+        "project-menu"
+      ]
+    },
+    {
+      "name": "Search",
+      "decision": "change",
+      "becomes": "SearchField, SearchGroup, SearchRow",
+      "note": "Results group by section (D-13). 7px row padding moves to 8px (4px grid).",
+      "classes": [
+        "offline",
+        "ph",
+        "s-empty",
+        "s-field",
+        "s-filter",
+        "s-filters",
+        "s-foot",
+        "s-group",
+        "s-head",
+        "s-input",
+        "s-results",
+        "s-row",
+        "search-drop"
+      ]
+    },
+    {
+      "name": "Card",
+      "decision": "change",
+      "becomes": "Card",
+      "note": "12px radius, 1px hairline. Width 440 (D-10); padding 12 moves to 16 so the larger card breathes; gap 10 moves to 12 (4px grid).",
+      "classes": [
+        "actions",
+        "card",
+        "ccount",
+        "changed",
+        "children",
+        "counts",
+        "d",
+        "depth0",
+        "facts",
+        "follows",
+        "foot",
+        "group",
+        "hd",
+        "head",
+        "id",
+        "is-new",
+        "item",
+        "k",
+        "l",
+        "latest",
+        "link",
+        "linkrow",
+        "links",
+        "meta",
+        "n",
+        "node",
+        "opendesign",
+        "pos",
+        "r",
+        "ring",
+        "rl",
+        "roots",
+        "row",
+        "s",
+        "selected",
+        "sp",
+        "spot-next",
+        "spot-now",
+        "status",
+        "t",
+        "title",
+        "why"
+      ]
+    },
+    {
+      "name": "Card states",
+      "decision": "change",
+      "becomes": "Card state prop",
+      "note": "Spill's state borders carried over (D-12): pending dashed, queued hairline, active sweep in the agent's color, blocked amber ring, completed muted. Looping sweep kept because the card is live; stops under reduced motion.",
+      "classes": [
+        "answer",
+        "decision",
+        "dtext",
+        "gate",
+        "proposal",
+        "q-answered",
+        "q-dropped",
+        "q-open",
+        "qid",
+        "redirect",
+        "s-active",
+        "s-approved",
+        "s-discussing",
+        "s-done",
+        "s-draft",
+        "s-rejected",
+        "s-replaced",
+        "w",
+        "waits"
+      ]
+    },
+    {
+      "name": "Seal",
+      "decision": "keep",
+      "becomes": "Seal",
+      "note": "Completed seal with its one sheen; the only place hue gradients appear.",
+      "classes": [
+        "seal"
+      ]
+    },
+    {
+      "name": "Pills",
+      "decision": "change",
+      "becomes": "Pill",
+      "note": "Kept 20px pills. Draft pills move from indigo fill to neutral (one accent). States renamed to session states.",
+      "classes": [
+        "kindpill",
+        "pill",
+        "spill-pill"
+      ]
+    },
+    {
+      "name": "Status dot and live dot",
+      "decision": "change",
+      "becomes": "Dot, LiveDot",
+      "note": "The pulse stays only on live things.",
+      "classes": [
+        "dot",
+        "dots",
+        "live"
+      ]
+    },
+    {
+      "name": "Section tag",
+      "decision": "keep",
+      "becomes": "SectionTag",
+      "note": "11px tag with a 6px color square from --sec-N (D-13).",
+      "classes": [
+        "secchip"
+      ]
+    },
+    {
+      "name": "Link chip",
+      "decision": "change",
+      "becomes": "Chip",
+      "note": "Linked-session chips (D-11). Hover is a neutral surface step instead of an indigo fill.",
+      "classes": [
+        "bchip",
+        "bchips"
+      ]
+    },
+    {
+      "name": "Version tag",
+      "decision": "change",
+      "becomes": "VersionTag",
+      "note": "The uppercase tracked NEW label becomes sentence case 11px (Unslop).",
+      "classes": [
+        "ver"
+      ]
+    },
+    {
+      "name": "Progress",
+      "decision": "change",
+      "becomes": "Progress",
+      "note": "Bar animates transform: scaleX instead of width (Unslop, Emil Kowalski: never animate width). Sheen kept only while building.",
+      "classes": [
+        "activity",
+        "bar",
+        "bar-wrap",
+        "ck",
+        "done-check",
+        "half",
+        "halves",
+        "prog",
+        "sn",
+        "step",
+        "tx"
+      ]
+    },
+    {
+      "name": "Spinner",
+      "decision": "keep",
+      "becomes": "Spinner",
+      "note": "Linear spin is right for a spinner.",
+      "classes": [
+        "spin"
+      ]
+    },
+    {
+      "name": "Option",
+      "decision": "change",
+      "becomes": "Option",
+      "note": "Question options. 6px 10px padding moves to 8px 12px (4px grid).",
+      "classes": [
+        "box",
+        "opt",
+        "options"
+      ]
+    },
+    {
+      "name": "Checks",
+      "decision": "keep",
+      "becomes": "Checks",
+      "note": "Acceptance checks with pass and fail dots.",
+      "classes": [
+        "at",
+        "checkbox",
+        "checks",
+        "count",
+        "failed"
+      ]
+    },
+    {
+      "name": "Text input",
+      "decision": "keep",
+      "becomes": "Input",
+      "note": "32px, 8px radius, focus ring in the state color.",
+      "classes": [
+        "err",
+        "reason"
+      ]
+    },
+    {
+      "name": "Sheet",
+      "decision": "change",
+      "becomes": "Sheet",
+      "note": "16px panel, 24px padding. Title weight 700 moves to 600 and loses its negative tracking under 40px (Unslop). Enters with a 12px slide over 200ms.",
+      "classes": [
+        "prov",
+        "sheet",
+        "sheet-body",
+        "sheet-foot",
+        "sheet-head"
+      ]
+    },
+    {
+      "name": "Tabs",
+      "decision": "keep",
+      "becomes": "Tabs",
+      "note": "Underline tabs, 13px.",
+      "classes": [
+        "empty-tab",
+        "tab",
+        "tabs"
+      ]
+    },
+    {
+      "name": "Empty state",
+      "decision": "keep",
+      "becomes": "Empty",
+      "note": "Muted centered text.",
+      "classes": [
+        "empty"
+      ]
+    },
+    {
+      "name": "Theme picker",
+      "decision": "keep",
+      "becomes": "ThemePicker",
+      "note": "Light, dark and system previews.",
+      "classes": [
+        "nm",
+        "pv",
+        "pv-d",
+        "pv-l",
+        "pv-split",
+        "settings",
+        "st-bar",
+        "st-body",
+        "st-dot",
+        "st-esc",
+        "st-faint",
+        "st-group",
+        "st-head",
+        "st-project",
+        "st-row",
+        "st-scrim",
+        "st-tab",
+        "st-tabs",
+        "st-theme",
+        "st-themes",
+        "v"
+      ]
+    },
+    {
+      "name": "Markdown and diff",
+      "decision": "keep",
+      "becomes": "Spec body (S-13)",
+      "note": "Ported with spec.md versions and diff.",
+      "classes": [
+        "c",
+        "codefiles",
+        "dh",
+        "diff",
+        "dl",
+        "file",
+        "frow",
+        "md",
+        "mono",
+        "op",
+        "p",
+        "wa",
+        "wd"
+      ]
+    },
+    {
+      "name": "Timeline events",
+      "decision": "keep",
+      "becomes": "Timeline (S-16)",
+      "note": "Ported with the session timeline.",
+      "classes": [
+        "age",
+        "arr",
+        "band",
+        "blocks",
+        "body",
+        "ev",
+        "lbl",
+        "line",
+        "move",
+        "st",
+        "tot",
+        "who"
+      ]
+    },
+    {
+      "name": "Threads",
+      "decision": "keep",
+      "becomes": "Chat (S-27)",
+      "note": "Ported with session chat.",
+      "classes": [
+        "th-cap",
+        "th-card",
+        "th-files",
+        "th-older",
+        "th-reply",
+        "th-resp"
+      ]
+    },
+    {
+      "name": "Spotlight strip and board layout",
+      "decision": "change",
+      "becomes": "Board (S-15)",
+      "note": "Spill's tree board becomes the S-15 board of state rows (D-10 to D-13).",
+      "classes": [
+        "a",
+        "built",
+        "chev",
+        "chips",
+        "coltitle",
+        "compare",
+        "focus-src",
+        "fold",
+        "grouptitle",
+        "minus",
+        "name",
+        "needs",
+        "note",
+        "overview",
+        "plus",
+        "sechead",
+        "section",
+        "shift-pin",
+        "spot-tag",
+        "sq",
+        "strip",
+        "tilde",
+        "timer",
+        "top"
+      ]
+    },
+    {
+      "name": "Brief dialog",
+      "decision": "keep",
+      "becomes": "Board from a brief (S-8)",
+      "note": "Ported with the brief flow; uses Sheet's tokens.",
+      "classes": [
+        "bf",
+        "bl",
+        "brief-attach",
+        "brief-body",
+        "brief-close",
+        "brief-err",
+        "brief-foot",
+        "brief-head",
+        "brief-input",
+        "brief-modal",
+        "brief-ph",
+        "brief-scrim",
+        "brief-send",
+        "code",
+        "doc",
+        "play"
+      ]
+    },
+    {
+      "name": "Composer",
+      "decision": "keep",
+      "becomes": "Composer (S-6)",
+      "note": "Ported with the rich composer.",
+      "classes": [
+        "attach",
+        "badge",
+        "chip",
+        "enter",
+        "fab",
+        "fab-box",
+        "fab-files",
+        "fab-input",
+        "fab-pop",
+        "fab-row",
+        "fab-stack",
+        "fab-wrap",
+        "hint",
+        "msg-drop",
+        "send",
+        "show",
+        "thumb",
+        "x"
+      ]
+    },
+    {
+      "name": "Design viewer",
+      "decision": "keep",
+      "becomes": "Design canvas (S-26)",
+      "note": "Ported with the design canvas and review.",
+      "classes": [
+        "comment-tool",
+        "dbody",
+        "design-win",
+        "designs",
+        "dragging",
+        "dz",
+        "dz-btn",
+        "dz-cap",
+        "dz-changes",
+        "dz-chip",
+        "dz-count",
+        "dz-empty",
+        "dz-expand",
+        "dz-head",
+        "dz-item",
+        "dz-label",
+        "dz-letter",
+        "dz-lock",
+        "dz-n",
+        "dz-name",
+        "dz-row",
+        "dz-size",
+        "dz-st",
+        "dz-switch",
+        "dz-thumb",
+        "dzc",
+        "dzc-meta",
+        "dzr",
+        "dzr-badge",
+        "dzr-empty",
+        "dzr-foot",
+        "dzr-head",
+        "dzr-item",
+        "dzr-label",
+        "dzr-list",
+        "dzr-meta",
+        "dzr-pill",
+        "dzr-replies",
+        "dzr-reply",
+        "dzr-row",
+        "dzr-send",
+        "dzr-sub",
+        "dzr-text",
+        "dzr-title",
+        "dzv",
+        "dzv-ab",
+        "dzv-back",
+        "dzv-bar",
+        "dzv-body",
+        "dzv-cap",
+        "dzv-glabel",
+        "dzv-group",
+        "dzv-hint",
+        "dzv-id",
+        "dzv-item",
+        "dzv-lock",
+        "dzv-pct",
+        "dzv-pin",
+        "dzv-pop",
+        "dzv-scrim",
+        "dzv-set",
+        "dzv-size",
+        "dzv-stage",
+        "dzv-step",
+        "dzv-stepn",
+        "dzv-title",
+        "dzv-world",
+        "dzv-zoom",
+        "lnk",
+        "ns"
+      ]
+    }
+  ]
+}

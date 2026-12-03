@@ -1,7 +1,9 @@
 // The app page. Later specs replace this with the dashboard, the board and the session page.
 import { appLink, inDesktop, route } from "./desktop";
+import { Reference } from "./Reference";
 
 export function App({ path = globalThis.location?.pathname ?? "/" }: { path?: string }) {
+  if (path === "/ui" || path === "/ui/") return <Reference />;
   const r = route(path);
   return (
     <main style={{ fontFamily: "system-ui, sans-serif", display: "grid", placeItems: "center", minHeight: "100vh", margin: 0, background: "#f6f6f4", color: "#18181b" }}>

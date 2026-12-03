@@ -6,7 +6,8 @@
   "license": "MIT",
   "workspaces": [
     "server",
-    "web"
+    "web",
+    "packages/*"
   ],
   "scripts": {
     "dev:server": "BOARDWORK_ALLOW_INSECURE=1 bun --watch server/src/index.ts",
