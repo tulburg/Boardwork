@@ -9,6 +9,7 @@ import * as questions from "./routes/questions";
 import * as sessions from "./routes/sessions";
 import * as sharing from "./routes/sharing";
 import * as timeline from "./routes/timeline";
+import * as watchers from "./routes/watchers";
 import * as tokens from "./routes/tokens";
 import * as uploads from "./routes/uploads";
 import { unfurl } from "./routes/unfurl";
@@ -66,6 +67,10 @@ const api: [string, RegExp, Handler][] = [
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/links\/([\w-]+)$/, (_r, [id, l], p) => privacy.revokeLink(id!, l!, p)],
   ["GET", /^\/api\/session-links\/([\w-]+)$/, (_r, [t], p) => privacy.preview(t!, p)],
   ["POST", /^\/api\/session-links\/([\w-]+)\/join$/, (_r, [t], p) => privacy.join(t!, p)],
+  ["PUT", /^\/api\/sessions\/([\w-]+)\/watch$/, (_r, [id], p) => watchers.watch(id!, p)],
+  ["DELETE", /^\/api\/sessions\/([\w-]+)\/watch$/, (_r, [id], p) => watchers.unwatch(id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/watchers$/, (_r, [id], p) => watchers.list(id!, p)],
+  ["GET", /^\/api\/me\/watching$/, (_r, _a, p) => watchers.workspace(p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];
 

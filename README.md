@@ -118,6 +118,9 @@ cookie only from the web app's origin (`WEB_URL`).
 | `PUT /api/sessions/<id>/permits` | `{ user_ids }`: the members permitted in a restricted session |
 | `GET`, `POST /api/sessions/<id>/links`, `DELETE .../links/<link>` | Session share links, `{ access: "view" \| "talk" }`. A link opens only that session, at `/share/<token>` or `boardwork://share/<token>` |
 | `GET /api/session-links/<token>`, `POST .../join` | What a session link opens, and opening it. View links read; talk links also message the agent |
+| `PUT`, `DELETE /api/sessions/<id>/watch` | Watch or unwatch a session. Any invited board member; everyone in the session sees the watchers change live (`session.watchers`) |
+| `GET /api/sessions/<id>/watchers` | Who is watching; the notifications spec delivers to them |
+| `GET /api/me/watching` | Your workspace: the sessions you watch |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |

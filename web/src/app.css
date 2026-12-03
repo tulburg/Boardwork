@@ -89,9 +89,18 @@
 @media (hover: hover) { .brief-versions button:not(.on):hover { background: var(--inset); } }
 .settings-page { display: flex; flex-direction: column; gap: var(--space-8); max-width: 640px; }
 .settings-page section { display: flex; flex-direction: column; gap: var(--space-3); }
+.session-head .crumbs { display: flex; align-items: center; gap: var(--space-3); }
 .session-head .crumb { font-size: var(--text-sm); color: var(--muted); text-decoration: none; }
 .session-head .board-title .sp { flex: 1; }
-.session-head .author { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-2); }
+.session-head .author { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-2); }
+.watchers { display: inline-flex; align-items: center; gap: var(--space-2); }
+.workspace { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-8); }
+.workspace .dash-head h2 { margin: 0; font-size: var(--text-lg, 16px); font-weight: var(--weight-strong); }
+.workspace ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-2); }
+.workspace a { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); color: var(--text); text-decoration: none; }
+.workspace .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace .b { font-size: var(--text-sm); color: var(--muted); }
+@media (hover: hover) { .workspace a:hover { border-color: var(--line); } }
 .session-list { display: flex; flex-direction: column; gap: var(--space-6); max-width: 720px; }
 .session-list section { display: flex; flex-direction: column; gap: var(--space-2); }
 .session-list h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-strong); color: var(--text); }

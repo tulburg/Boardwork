@@ -2,9 +2,9 @@
 // who changed it and why, editing, and a diff between any two versions; its context.md (S-14);
 // and its timeline (S-16), the default view. The timeline (S-16)
 // and the session window (S-15) build on this page.
-import { Avatar, Button, Composer, Empty, Input, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
+import { Avatar, AvatarStack, Button, Composer, Empty, Input, LiveDot, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersion, compareSpec, getContext, getSession, getSpec, saveSpec } from "../api";
+import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersion, type Watcher, compareSpec, getContext, getSession, getSpec, saveSpec, watchSession } from "../api";
 import { appLink, inDesktop } from "../desktop";
 import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
@@ -15,18 +15,33 @@ import { Topbar } from "./Topbar";
 const REASON_LABEL = { draft: "Draft", redirect: "Redirect", update: "Update" } as const;
 const when = (t: string) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export function SessionHead({ session, children, onShare }: { session: SessionSummary; children?: React.ReactNode; onShare?: () => void }) {
+// Who is watching (S-19): their avatars and a watching indicator, top right of the session.
+export function WatchersStack({ watchers }: { watchers: Watcher[] }) {
+  if (!watchers.length) return <span className="watchers none" data-watchers={0}><LiveDot on={false}>No one watching</LiveDot></span>;
+  return (
+    <span className="watchers" data-watchers={watchers.length} title={watchers.map((w) => `@${w.login}`).join(", ")}>
+      <AvatarStack people={watchers.map((w) => ({ id: w.id, name: w.name ?? w.login, src: w.avatar_url }))} size={22} max={4} />
+      <LiveDot>{`${watchers.length} watching`}</LiveDot>
+    </span>
+  );
+}
+
+export function SessionHead({ session, children, onShare, onWatch }: { session: SessionSummary; children?: React.ReactNode; onShare?: () => void; onWatch?: (on: boolean) => void }) {
   return (
     <div className="board-head session-head">
-      <a className="crumb" href={`/board/${session.board_id}`} onClick={linkClick}>{session.board_title}</a>
+      <div className="crumbs">
+        <a className="crumb" href={`/board/${session.board_id}`} onClick={linkClick}>{session.board_title}</a>
+        <span className="author"><Avatar name={session.author_name ?? session.author} src={session.author_avatar} size={16} />{session.author_name ?? session.author}</span>
+      </div>
       <div className="board-title">
         <h1>{session.title}</h1>
         <Pill state={session.state} />
         {session.kind === "design" && <Pill state="design">Design</Pill>}
         {session.privacy && <PrivacyBadge privacy={session.privacy} from={session.privacy_from ?? "system"} />}
         <span className="sp" />
+        <WatchersStack watchers={session.watchers ?? []} />
+        {onWatch && session.can_watch && <Button size="sm" variant={session.watching ? "ghost" : undefined} aria-pressed={!!session.watching} onClick={() => onWatch(!session.watching)}>{session.watching ? "Unwatch" : "Watch"}</Button>}
         {onShare && session.access === "write" && <Button size="sm" onClick={onShare}>{session.can_manage ? "Share" : "Privacy"}</Button>}
-        <span className="author"><Avatar name={session.author_name ?? session.author} src={session.author_avatar} size={20} />{session.author_name ?? session.author}</span>
       </div>
       {children}
     </div>
@@ -153,6 +168,7 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
     const rt = realtime((e) => {
       if (e.type === "session.spec") load();
       if (e.type === "session.state" || e.type === "session.privacy") getSession(id).then(setSession, () => {});
+      if (e.type === "session.watchers") setSession((s) => (s ? { ...s, watchers: e.data.watchers, watching: e.data.watchers.some((w: Watcher) => w.id === me?.id) } : s));
     });
     rt.join(`session:${id}`);
     return () => rt.close();
@@ -168,7 +184,10 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
   return (
     <div className="app" data-route={`session/${id}`}>
       {top}
-      <SessionHead session={session} onShare={() => setSharing(true)}>
+      <SessionHead session={session} onShare={() => setSharing(true)} onWatch={(on) => {
+        setSession((s) => (s ? { ...s, watching: on } : s));
+        watchSession(id, on).then((r) => setSession((s) => (s ? { ...s, watching: r.watching, watchers: r.watchers } : s)), (e) => setError(e.message));
+      }}>
         <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }]} />
       </SessionHead>
       <main className="board-body">

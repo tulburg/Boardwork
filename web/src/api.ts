@@ -107,6 +107,7 @@ export type SessionSummary = {
   id: string; title: string; description: string; state: "pending" | "queued" | "active" | "blocked" | "completed"; kind: "design" | "code";
   started_at: string | null; created_at: string; board_id: string; board_title: string; author: string; author_name: string | null; author_avatar: string | null; access: "read" | "write";
   privacy?: Privacy; privacy_from?: "session" | "board" | "system"; can_message?: boolean; can_manage?: boolean;
+  watchers?: Watcher[]; watching?: boolean; can_watch?: boolean;
 };
 export type SpecReason = "draft" | "redirect" | "update";
 export type Spec = { version: number; markdown: string; reason: SpecReason; note: string; by_agent: boolean; created_at: string; author: string };
@@ -152,3 +153,9 @@ export const revokeSessionLink = (id: string, linkId: string) => call(`/api/sess
 export type SessionLinkPreview = { session: { id: string; title: string; board_title: string }; access: "view" | "talk" };
 export const previewSessionLink = (token: string) => call<SessionLinkPreview>(`/api/session-links/${token}`);
 export const joinSessionLink = (token: string) => call<{ session: { id: string } }>(`/api/session-links/${token}/join`, { method: "POST" });
+
+// Watching sessions (S-19).
+export type Watcher = { id: string; login: string; name: string | null; avatar_url: string | null };
+export type Watched = { id: string; title: string; state: SessionSummary["state"]; board_id: string; board_title: string; watched_at: string };
+export const watchSession = (id: string, on: boolean) => call<{ watching: boolean; watchers: Watcher[] }>(`/api/sessions/${id}/watch`, { method: on ? "PUT" : "DELETE" });
+export const getWorkspace = () => call<{ sessions: Watched[] }>("/api/me/watching").then((d) => d.sessions);

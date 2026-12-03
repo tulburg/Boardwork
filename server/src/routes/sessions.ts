@@ -1,5 +1,6 @@
 import { boardAccess, sessionAccess } from "../access";
 import { sql } from "../db";
+import { canWatch, watchersOf } from "../watchers";
 import { canCommunicate, canManage, privacyOf } from "../privacy";
 import { modeRefuses } from "../modes";
 import { body, err, json } from "../http";
@@ -23,7 +24,11 @@ export async function one(id: string, p: Principal) {
   const access = await sessionAccess(p, id);
   if (access === "none") return err(404, "no such session");
   const pv = await privacyOf(id);
-  return json({ session: { ...(await sessionSummary(id)), access, privacy: pv!.privacy, privacy_from: pv!.from, can_message: await canCommunicate(p, id), can_manage: await canManage(p, id) } });
+  const ws = await watchersOf(id);
+  return json({ session: {
+    ...(await sessionSummary(id)), access, privacy: pv!.privacy, privacy_from: pv!.from, can_message: await canCommunicate(p, id), can_manage: await canManage(p, id),
+    watchers: ws, watching: ws.some((x) => x.id === p.userId), can_watch: p.kind === "user" && (await canWatch(p.userId, id)),
+  } });
 }
 
 export async function spec(id: string, p: Principal, v?: string) {
