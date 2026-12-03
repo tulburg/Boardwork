@@ -9,13 +9,16 @@
     "web"
   ],
   "scripts": {
-    "dev:server": "bun --watch server/src/index.ts",
+    "dev:server": "BOARDWORK_ALLOW_INSECURE=1 bun --watch server/src/index.ts",
     "dev:web": "bun web/dev.ts",
     "dev:desktop": "cargo run --manifest-path desktop/Cargo.toml",
     "icons": "bun scripts/icons.ts",
-    "test": "bun test"
+    "test": "bun test",
+    "db:migrate": "bun server/src/migrate.ts",
+    "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
   }
 }
