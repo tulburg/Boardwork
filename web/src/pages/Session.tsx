@@ -2,6 +2,7 @@
 // who changed it and why, editing, and a diff between any two versions; its context.md (S-14);
 // and its timeline (S-16), the default view. The timeline (S-16)
 // and the session window (S-15) build on this page.
+import { openViewer } from "./Artifacts";
 import { Avatar, AvatarStack, Button, Composer, Empty, Input, LiveDot, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
 import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersion, type Watcher, compareSpec, getContext, getSession, getSpec, saveSpec, watchSession } from "../api";
@@ -44,6 +45,7 @@ export function SessionHead({ session, children, onShare, onWatch, controls }: {
         <span className="head-right">
         <WatchersStack watchers={session.watchers ?? []} />
         {onWatch && session.can_watch && <Button size="sm" variant={session.watching ? "ghost" : undefined} aria-pressed={!!session.watching} onClick={() => onWatch(!session.watching)}>{session.watching ? "Unwatch" : "Watch"}</Button>}
+        <Button size="sm" onClick={() => openViewer(session.id, undefined, `Artifacts: ${session.title}`)}>Artifacts</Button>
         {onShare && session.access === "write" && <Button size="sm" onClick={onShare}>{session.can_manage ? "Share" : "Privacy"}</Button>}
         </span>
       </div>

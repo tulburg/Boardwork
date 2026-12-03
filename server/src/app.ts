@@ -3,6 +3,7 @@ import { sql } from "./db";
 import { caller, err, json } from "./http";
 import * as auth from "./routes/auth";
 import * as boards from "./routes/boards";
+import * as artifacts from "./routes/artifacts";
 import * as context from "./routes/context";
 import * as drafting from "./routes/drafting";
 import * as privacy from "./routes/privacy";
@@ -80,6 +81,8 @@ const api: [string, RegExp, Handler][] = [
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, false)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/states$/, (_r, [id], p) => sessions.states(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/artifacts$/, (_r, [id], p) => artifacts.list(id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/artifacts$/, (r, [id], p) => artifacts.upload(r, id!, p)],
   ["POST", /^\/api\/boards\/([\w-]+)\/drafting-tokens$/, (r, [id], p) => drafting.token(r, id!, p)],
   ["GET", /^\/api\/draft$/, (_r, _a, p) => drafting.brief(p)],
   ["POST", /^\/api\/draft$/, (r, _a, p) => drafting.draft(r, p)],

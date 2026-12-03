@@ -133,6 +133,8 @@ cookie only from the web app's origin (`WEB_URL`).
 | `PUT`, `DELETE /api/sessions/<id>/watch` | Watch or unwatch a session. Any invited board member; everyone in the session sees the watchers change live (`session.watchers`) |
 | `GET /api/sessions/<id>/watchers` | Who is watching; the notifications spec delivers to them |
 | `GET /api/me/watching` | Your workspace: the sessions you watch |
+| `GET /api/sessions/<id>/artifacts` | The session's artifacts, newest first: files uploaded to it, designs from its timeline, and output files or documents recorded in context.md as links. Each has a `kind` (design, image, video, audio, markdown, code, text, pdf, file, link). The viewer is at `/artifacts/<session>`: a new tab on the web, its own window in the desktop app |
+| `POST /api/sessions/<id>/artifacts?name=` | The session's agent or a member adds a generated file (body, up to 25 MB). It is listed in context.md as an output file and readable by the board's members and people the session is shared with |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |

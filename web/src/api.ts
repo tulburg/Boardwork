@@ -184,3 +184,8 @@ export const addSection = (boardId: string, title: string) =>
 export const renameSection = (id: string, title: string) =>
   call<{ sections: Section[] }>(`/api/sections/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).then((d) => d.sections);
 export const issueDraftingToken = (boardId: string) => call<{ id: string; token: string }>(`/api/boards/${boardId}/drafting-tokens`, { method: "POST", body: "{}" });
+
+// A session's artifacts (S-25).
+export type ArtifactKind = "design" | "image" | "video" | "audio" | "markdown" | "code" | "text" | "pdf" | "file" | "link";
+export type Artifact = { id: string; kind: ArtifactKind; title: string; type: string; size: number | null; url: string; at: string; by_agent: boolean };
+export const getArtifacts = (id: string) => call<{ artifacts: Artifact[] }>(`/api/sessions/${id}/artifacts`).then((d) => d.artifacts);

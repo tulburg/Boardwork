@@ -1,5 +1,6 @@
 // A session's timeline (S-16): everything that happened in it, in order. Each entry kind has its
 // own treatment; a message from a person, with the agent's reply, is the one major event.
+import { openViewer } from "./Artifacts";
 import { Avatar, Composer, Empty, Markdown, Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
 import { type TimelineEntry, answerQuestion, getTimeline, postMessage } from "../api";
@@ -38,7 +39,7 @@ export function MessageEvent({ e }: { e: TimelineEntry }) {
 }
 
 // What the viewer may do: write access answers decisions; any signed-in viewer answers blockers.
-export type Viewer = { access: "read" | "write"; talk?: boolean };
+export type Viewer = { access: "read" | "write"; talk?: boolean; session?: string };
 const TARGET = { author: "the author", supervisor: "the supervisor", watchers: "the watchers" } as const;
 
 // talk: whether the viewer may talk to the agent (S-18), which decision answers need.
@@ -100,7 +101,7 @@ export function Entry({ e, viewer }: { e: TimelineEntry; viewer?: Viewer }) {
         <div className="body">
           <span className="lbl">Design decision</span>
           <span className="d">{e.body || e.data?.title}</span>
-          <a className="bw-btn sm" href={e.data?.url} target="_blank" rel="noopener noreferrer" onClick={(ev) => (ev.preventDefault(), openArtifact(e.data.url, e.data.title || e.body))}>View design</a>
+          <a className="bw-btn sm" href={e.data?.url} target="_blank" rel="noopener noreferrer" onClick={(ev) => (ev.preventDefault(), viewer?.session ? openViewer(viewer.session, `tl_${e.id}`, e.data.title || e.body) : openArtifact(e.data.url, e.data.title || e.body))}>View design</a>
         </div>
       </div>
     );
@@ -163,7 +164,7 @@ export function TimelineTab({ id, access, off }: { id: string; access: Viewer["a
   if (!entries) return <Spinner />;
   return (
     <div className="timeline-page">
-      <TimelineView entries={entries} viewer={{ access, talk: !off }} />
+      <TimelineView entries={entries} viewer={{ access, talk: !off, session: id }} />
       <Composer surface="session" disabled={off} onSend={async (m) => { const r = await postMessage(id, m.markdown); setEntries((l) => merge(l ?? [], r)); }} />
     </div>
   );

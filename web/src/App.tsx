@@ -1,5 +1,6 @@
 // The web app's routes: the dashboard (S-7), a new board, sign-in, the design system reference, and
 // the board and session pages.
+import { ArtifactsPage } from "./pages/Artifacts";
 import { Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
 import { ApiError, type Me, getMe } from "./api";
@@ -45,6 +46,8 @@ export function App({ path: fixed }: { path?: string }) {
   if (me === null || path === "/signin") return <SignIn back={join || share ? path : undefined} />;
   if (join) return <JoinPage me={me} token={join[1]!} />;
   if (share) return <SharePage me={me} token={share[1]!} />;
+  const art = /^\/artifacts\/([\w-]+)(?:\/([\w-]+))?\/?$/.exec(path);
+  if (art) return <ArtifactsPage id={art[1]!} artifact={art[2]} />;
   const sp = /^\/session\/([\w-]+)(?:\/(spec|context|details))?\/?$/.exec(path);
   if (sp) return <SessionPage me={me} id={sp[1]!} tab={(sp[2] as SessionTab | undefined) ?? "timeline"} />;
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;

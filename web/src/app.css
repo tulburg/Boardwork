@@ -200,3 +200,23 @@
 .join-card { text-align: center; }
 .settings-page .current { margin: 0; color: var(--text-2); }
 @media (max-width: 900px) { .brief-page { grid-template-columns: 1fr; } .choice { grid-template-columns: 1fr; } }
+.artifacts { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100vh; background: var(--bg); }
+.art-list { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-right: 1px solid var(--border); overflow-y: auto; }
+.art-head { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+.art-head .crumb, .art-head .count { font-size: var(--text-sm); color: var(--muted); }
+.art-head h1 { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-strong); color: var(--text); }
+.art-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.art-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.art-list button.on { background: var(--inset); }
+@media (hover: hover) { .art-list button:hover { background: var(--inset); } }
+.art-list .t { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-list .m { font-size: var(--text-sm); color: var(--muted); }
+.art-view { min-width: 0; display: flex; flex-direction: column; overflow: auto; }
+.art-media { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
+.art-media img, .art-media video { max-width: 100%; max-height: calc(100vh - 48px); border-radius: var(--radius-md); }
+.art-code { margin: 0; padding: var(--space-6); font-size: 13px; line-height: 1.55; color: var(--text); white-space: pre; tab-size: 2; }
+.art-doc { max-width: 760px; padding: var(--space-6) var(--space-8, 32px); }
+.art-canvas { flex: 1; display: flex; flex-direction: column; background: var(--inset); }
+.art-canvas iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+.art-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border); font-size: var(--text-sm); color: var(--muted); background: var(--bg); }
+.art-view > .bw-empty { margin: auto; }
