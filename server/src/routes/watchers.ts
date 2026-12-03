@@ -7,6 +7,7 @@ import * as w from "../watchers";
 async function check(id: string, p: Principal): Promise<Response | null> {
   if ((await sessionAccess(p, id)) === "none") return err(404, "no such session");
   if (p.kind !== "user") return err(403, "agents do not watch sessions");
+  if (await w.blockedFrom(p.userId, id)) return err(403, "you are blocked from watching this session");
   return (await w.canWatch(p.userId, id)) ? null : err(403, "only members invited to the board watch its sessions");
 }
 

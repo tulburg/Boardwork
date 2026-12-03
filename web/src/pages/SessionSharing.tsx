@@ -1,7 +1,7 @@
 // Who can talk to a session's agent, and session share links (S-18).
 import { Avatar, Button, Checkbox, Empty, Pill, Segmented, Sheet, Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type Me, type Member, type Privacy, type PrivacyState, type SessionLink, type SessionLinkPreview, type SessionSummary, createSessionLink, getBoard, getPrivacy, getSessionLinks, joinSessionLink, previewSessionLink, revokeSessionLink, setPermits, setSessionPrivacy } from "../api";
+import { type Me, type Member, type Privacy, type PrivacyState, type SessionLink, type SessionLinkPreview, type SessionSummary, createSessionLink, getBoard, getPrivacy, getSessionLinks, joinSessionLink, previewSessionLink, revokeSessionLink, setPermits, setSessionPrivacy, type Blocked, blockWatcher, getSessionBlocks, getWatchers, unblockWatcher } from "../api";
 import { appLink, inDesktop } from "../desktop";
 import { navigate } from "../nav";
 import { AgentInvites } from "./AgentInvites";
@@ -89,6 +89,40 @@ export function SessionLinksView({ links, fresh, onCreate, onRevoke }: { links: 
   );
 }
 
+// S-23: the author or the board's owner blocks people from watching the session.
+export function WatchBlocksView({ watchers, blocked, me, onBlock, onUnblock }: {
+  watchers: { id: string; login: string; name: string | null; avatar_url: string | null }[]; blocked: Blocked[]; me?: string;
+  onBlock: (id: string) => void; onUnblock: (id: string) => void;
+}) {
+  const others = watchers.filter((w) => w.id !== me);
+  return (
+    <section className="share-links watch-blocks">
+      <h2>Who can watch</h2>
+      <p className="note">Someone blocked here stops watching and cannot watch this session again until unblocked.</p>
+      {others.length === 0 && blocked.length === 0 ? <p className="note">No one else is watching.</p> : (
+        <ul className="member-list">
+          {others.map((w) => (
+            <li key={w.id} data-watcher={w.login}>
+              <Avatar name={w.name ?? w.login} src={w.avatar_url} size={24} />
+              <span className="who">{w.name ?? w.login}<span className="login">@{w.login}</span></span>
+              <span className="role">Watching</span>
+              <Button size="sm" variant="ghost" onClick={() => onBlock(w.id)}>Block</Button>
+            </li>
+          ))}
+          {blocked.map((b) => (
+            <li key={b.id} data-blocked={b.login}>
+              <Avatar name={b.name ?? b.login} src={b.avatar_url} size={24} />
+              <span className="who">{b.name ?? b.login}<span className="login">@{b.login}</span></span>
+              <span className="status-tag" data-status="blocked">Blocked</span>
+              <Button size="sm" variant="ghost" onClick={() => onUnblock(b.id)}>Unblock</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 // The sheet behind the session header's Share button.
 export function SessionSharing({ session, onClose }: { session: SessionSummary; onClose: () => void }) {
   const [state, setState] = useState<PrivacyState | null>(null);
@@ -97,8 +131,12 @@ export function SessionSharing({ session, onClose }: { session: SessionSummary; 
   const [fresh, setFresh] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const reload = () => getPrivacy(session.id).then(setState, (e) => setError(e.message));
+  const [watchers, setWatchers] = useState(session.watchers ?? []);
+  const [blocked, setBlocked] = useState<Blocked[]>([]);
+  const reloadBlocks = () => Promise.all([getSessionBlocks(session.id).then(setBlocked), getWatchers(session.id).then(setWatchers)]);
   useEffect(() => {
     reload();
+    if (session.can_manage) reloadBlocks().catch(() => {});
     getBoard(session.board_id).then((b) => setMembers(b.members), () => {});
     if (session.can_manage) getSessionLinks(session.id).then(setLinks, (e) => setError(e.message));
   }, [session.id]);
@@ -126,6 +164,9 @@ export function SessionSharing({ session, onClose }: { session: SessionSummary; 
             onRevoke={(l) => run(async () => (await revokeSessionLink(session.id, l.id), setLinks(await getSessionLinks(session.id))))} />
         ))}
         {session.access === "write" && session.state !== "completed" && <AgentInvites session={session.id} />}
+        {session.can_manage && <WatchBlocksView watchers={watchers} blocked={blocked}
+          onBlock={(id) => run(async () => (await blockWatcher(session.id, id), await reloadBlocks()))}
+          onUnblock={(id) => run(async () => (await unblockWatcher(session.id, id), await reloadBlocks()))} />}
         {error && <p className="bw-field-err">{error}</p>}
       </div>
     </Sheet>

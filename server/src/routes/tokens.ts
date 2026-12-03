@@ -1,6 +1,7 @@
 // S-3: agent tokens. An author asks for one for a session they can act in; they can list and revoke theirs.
 import { sessionAccess } from "../access";
 import { sql } from "../db";
+import { agentsAllowed } from "../orgs";
 import { body, err, json } from "../http";
 import { issueAgentToken, type Principal } from "../tokens";
 
@@ -9,8 +10,10 @@ export async function create(req: Request, p: Principal): Promise<Response> {
   const { session_id, label } = await body<{ session_id?: string; label?: string }>(req);
   if (!session_id) return err(400, "session_id is required");
   if ((await sessionAccess(p, session_id)) !== "write") return err(403, "you cannot act in this session");
-  const [s] = await sql`select state from sessions where id = ${session_id}`;
+  const [s] = await sql`select state, board_id from sessions where id = ${session_id}`;
   if (s.state === "completed") return err(409, "the session is completed");
+  // S-23: agents are limited by their author's permissions.
+  if (!(await agentsAllowed(p.userId, s.board_id))) return err(403, "your role in this board's org does not run agents");
   const t = await issueAgentToken(p.userId, session_id, label ?? "");
   return json({ id: t.id, token: t.token, session_id }, 201);
 }

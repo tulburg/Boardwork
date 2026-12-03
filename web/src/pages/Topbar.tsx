@@ -13,6 +13,7 @@ export function Topbar({ me, children }: { me?: Me | null; children?: ReactNode 
       </a>
       <span className="sp" />
       {children}
+      {me && <a className="bw-btn ghost sm" href="/orgs" onClick={linkClick}>Orgs</a>}
       {me && <a className="bw-btn ghost sm" href="/settings/notifications" onClick={linkClick}>Notifications</a>}
       {me && <Avatar name={me.name ?? me.login} src={me.avatar_url} size={28} />}
     </header>

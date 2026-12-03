@@ -311,3 +311,28 @@
 /* S-21: the agents running a session, next to its author. */
 .session-head .running-agent::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
 .session-head .running-agent[data-online="true"]::after { background: var(--green, #3fb950); }
+
+/* S-23: orgs, roles, and suspended or blocked people. */
+.org-list, .group-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.org-list li a { display: flex; align-items: baseline; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--border); color: var(--text); text-decoration: none; }
+.org-list li a:hover .t { text-decoration: underline; }
+.org-list .t, .group-list .t { font-weight: var(--weight-strong); }
+.group-list li { display: flex; gap: var(--space-3); align-items: baseline; padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+.org-new, .invite-form { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-top: var(--space-3); }
+.org-new .bw-input, .invite-form .bw-input { flex: 1; min-width: 180px; }
+.org-page section { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-8); }
+.org-page h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-strong); }
+.org-page .crumbs { margin: 0 0 var(--space-2); }
+.role-pick, .org-pick select { padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md, 8px); background: var(--surface, transparent); color: var(--text); font: inherit; font-size: var(--text-sm); }
+.org-pick { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-2); margin: var(--space-3) 0; }
+.member-actions { display: inline-flex; gap: var(--space-1); }
+.status-tag { font-size: var(--text-xs, 12px); padding: 1px var(--space-2); border-radius: 999px; background: var(--amber-bg); color: var(--amber-text, var(--text-2)); }
+.status-tag[data-status="blocked"] { background: var(--red-bg); color: var(--red-text); }
+.member-list li[data-status="suspended"] .who, .member-list li[data-status="blocked"] .who { color: var(--muted); }
+.blocked-list h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-sm); color: var(--text-2); }
+.roles-table { border-collapse: collapse; font-size: var(--text-sm); }
+.roles-table th, .roles-table td { text-align: left; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); }
+.roles-table th { color: var(--text-2); font-weight: var(--weight-strong); }
+.roles-table td[data-on="true"] { color: var(--green-text, var(--text)); }
+.org-page .crumb { font-size: var(--text-sm); color: var(--text-2); text-decoration: none; }
+.org-page .crumb:hover { color: var(--text); }

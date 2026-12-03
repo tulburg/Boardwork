@@ -6,6 +6,7 @@ import { sql } from "../db";
 import { addSection, applyDraft, changeSection, checkDraft, type Draft, type DraftSession, removeSection, sectionsOf, setDraftState, split } from "../drafting";
 import { body, err, json } from "../http";
 import { issueDraftingToken, type Principal } from "../tokens";
+import { agentsAllowed } from "../orgs";
 
 const actorOf = (p: Principal) => (p.kind === "agent" ? `agent:${p.sessionId}:${p.userId}` : p.kind === "drafter" ? `agent:draft:${p.userId}` : p.userId);
 
@@ -18,6 +19,7 @@ async function writer(p: Principal, boardId: string) {
 export async function token(req: Request, boardId: string, p: Principal) {
   const no = await writer(p, boardId);
   if (no) return no;
+  if (!(await agentsAllowed(p.userId, boardId))) return err(403, "your role in this board's org does not run agents");
   const { label } = await body<{ label?: string }>(req);
   const t = await issueDraftingToken(p.userId, boardId, String(label ?? "").slice(0, 100));
   await sql`update boards set draft_state = 'waiting' where id = ${boardId} and draft_state = 'none'`;

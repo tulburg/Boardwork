@@ -1,8 +1,8 @@
 // A new board from a brief (S-8): the brief in the composer with its files and links, and the
 // board's build setting. The board is private to its creator until they share it.
 import { Composer } from "@boardwork/ui";
-import { useState } from "react";
-import { type BuildMode, type Me, createBoard, toBriefAttachments, unfurlLink } from "../api";
+import { useEffect, useState } from "react";
+import { type BuildMode, type Me, type OrgSummary, createBoard, getOrgs, toBriefAttachments, unfurlLink } from "../api";
 import { navigate } from "../nav";
 import { BuildModeChoice } from "./BuildMode";
 import { Topbar } from "./Topbar";
@@ -10,6 +10,10 @@ import { Topbar } from "./Topbar";
 export function NewBoard({ me }: { me: Me }) {
   const [mode, setMode] = useState<BuildMode>("approval");
   const [error, setError] = useState("");
+  // S-23: a board can start in an org the user may start boards in, or stay personal.
+  const [orgs, setOrgs] = useState<OrgSummary[]>([]);
+  const [org, setOrg] = useState("");
+  useEffect(() => void getOrgs().then((os) => setOrgs(os.filter((o) => o.status === "active" && o.role !== "guest")), () => {}), []);
   return (
     <div className="app">
       <Topbar me={me} />
@@ -23,7 +27,7 @@ export function NewBoard({ me }: { me: Me }) {
           onSend={async (m) => {
             setError("");
             try {
-              const b = await createBoard(m.markdown, { build_mode: mode, attachments: await toBriefAttachments(m.attachments) });
+              const b = await createBoard(m.markdown, { build_mode: mode, attachments: await toBriefAttachments(m.attachments), org_id: org || null });
               navigate(`/board/${b.id}`);
             } catch (e) {
               setError((e as Error).message);
@@ -35,7 +39,16 @@ export function NewBoard({ me }: { me: Me }) {
         <section className="new-board-settings">
           <h2>Build setting</h2>
           <BuildModeChoice value={mode} onChange={setMode} />
-          <p className="note">The board is private: only you can see it until you share it.</p>
+          {orgs.length > 0 && (
+            <label className="org-pick">
+              <span>Owned by</span>
+              <select value={org} onChange={(e) => setOrg(e.target.value)} aria-label="Owned by">
+                <option value="">Just me</option>
+                {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </label>
+          )}
+          <p className="note">{org ? "The board belongs to the org: only its people can be invited, and its admins can manage who is on it." : "The board is private: only you can see it until you share it."}</p>
         </section>
       </main>
     </div>

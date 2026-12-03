@@ -26,9 +26,10 @@ export async function canCommunicate(p: Principal, sessionId: string): Promise<b
   const [s] = await sql`select board_id, author_id from sessions where id = ${sessionId}`;
   if (!s) return false;
   const [link] = await sql`select access from session_access where session_id = ${sessionId} and user_id = ${p.userId}`;
-  if (link?.access === "talk") return true;
+  if (link?.access === "talk") return linkAdmissible(sessionId, p.userId);
   const role = await boardRole(p.userId, s.board_id);
-  if (role === "owner" || s.author_id === p.userId) return true;
+  // S-23: a suspended author no longer talks to the agent; boardRole is null for them.
+  if (role === "owner" || (role && s.author_id === p.userId)) return true;
   if (role !== "member") return false;
   if ((await privacyOf(sessionId))!.privacy === "unrestricted") return true;
   const [ok] = await sql`select 1 from session_permits where session_id = ${sessionId} and user_id = ${p.userId}`;
@@ -40,7 +41,8 @@ export async function canManage(p: Principal, sessionId: string): Promise<boolea
   if (p.kind !== "user") return false;
   const [s] = await sql`select board_id, author_id from sessions where id = ${sessionId}`;
   if (!s) return false;
-  return s.author_id === p.userId || (await boardRole(p.userId, s.board_id)) === "owner";
+  const role = await boardRole(p.userId, s.board_id);
+  return role === "owner" || (!!role && s.author_id === p.userId);
 }
 
 export async function permitsOf(sessionId: string) {
@@ -111,7 +113,7 @@ export async function previewSessionLink(token: string) {
 // Joining records what the link gives. A talk link raises an earlier view; nothing is lowered.
 export async function joinSessionLink(token: string, userId: string) {
   const l = await liveSessionLink(token);
-  if (!l) return null;
+  if (!l || !(await linkAdmissible(l.session_id, userId))) return null;
   await sql`insert into session_access (session_id, user_id, access, via_link) values (${l.session_id}, ${userId}, ${l.access}, ${l.id})
             on conflict (session_id, user_id) do update set access = 'talk', via_link = excluded.via_link where excluded.access = 'talk'`;
   return { session: { id: l.session_id, title: l.title }, access: l.access as "view" | "talk" };
@@ -123,3 +125,12 @@ export async function isCompleted(sessionId: string): Promise<boolean> {
   return s?.state === "completed";
 }
 export const COMPLETED = "the session is completed: nothing more goes through it";
+
+// S-23: a session link does not let in someone blocked from its board, or from its org.
+export async function linkAdmissible(sessionId: string, userId: string): Promise<boolean> {
+  const [r] = await sql`select b.org_id, exists (select 1 from board_blocks k where k.board_id = b.id and k.user_id = ${userId}) as blocked,
+      (select status from org_members om where om.org_id = b.org_id and om.user_id = ${userId}) as org_status
+    from sessions s join boards b on b.id = s.board_id where s.id = ${sessionId}`;
+  if (!r || r.blocked) return false;
+  return !r.org_id || r.org_status === "active";
+}

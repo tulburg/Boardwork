@@ -4,6 +4,7 @@ import { boardAccess, boardRole, sessionAccess } from "../access";
 import { sql } from "../db";
 import { body, err, json } from "../http";
 import * as inv from "../invites";
+import { agentsAllowed } from "../orgs";
 import type { Principal } from "../tokens";
 
 const userOnly = (p: Principal) => (p.kind === "user" ? null : err(403, "only a signed-in person manages agent invites"));
@@ -17,6 +18,7 @@ export async function createForSession(req: Request, id: string, p: Principal) {
   if (access !== "write") return err(403, "you cannot invite agents to this session");
   const [s] = await sql`select board_id, state from sessions where id = ${id}`;
   if (s.state === "completed") return err(409, "the session is completed");
+  if (!(await agentsAllowed(p.userId, s.board_id))) return err(403, "your role in this board's org does not run agents");
   const b = await body<{ expires?: string; label?: string }>(req);
   const expires = expiryOf(b.expires);
   if (!expires) return err(400, `expires must be one of ${Object.keys(inv.EXPIRIES).join(", ")}`);
@@ -29,6 +31,7 @@ export async function createForBoard(req: Request, id: string, p: Principal) {
   const access = await boardAccess(p, id);
   if (access === "none") return err(404, "no such board");
   if (access !== "write") return err(403, "you cannot invite agents to this board");
+  if (!(await agentsAllowed(p.userId, id))) return err(403, "your role in this board's org does not run agents");
   const b = await body<{ expires?: string; label?: string }>(req);
   const expires = expiryOf(b.expires);
   if (!expires) return err(400, `expires must be one of ${Object.keys(inv.EXPIRIES).join(", ")}`);
@@ -113,6 +116,7 @@ export async function approve(req: Request, id: string, p: Principal) {
   if (s.state === "completed") return err(409, "the session is completed");
   // The agent acts for the approver, so the approver must be able to act in the session now.
   if ((await sessionAccess(p, sid)) !== "write") return err(403, "you cannot act in this session");
+  if (!(await agentsAllowed(p.userId, s.board_id))) return err(403, "your role in this board's org does not run agents");
   if (!(await inv.decide(id, true, p.userId, sid))) return err(409, "the request was already decided");
   return json({ request: inv.publicRequest(await inv.requestById(id)) });
 }

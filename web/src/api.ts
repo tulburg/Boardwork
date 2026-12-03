@@ -3,10 +3,10 @@
 import type { Attachment, LinkPreview } from "@boardwork/ui";
 
 export type Me = { id: string; login: string; name: string | null; avatar_url: string | null };
-export type Member = { id: string; login: string; name: string | null; avatar_url: string | null; role: string };
+export type Member = { id: string; login: string; name: string | null; avatar_url: string | null; role: string; status?: "active" | "suspended" };
 export type BuildMode = "approval" | "auto";
 export type BoardMode = "design" | "review" | "build";
-export type BoardSummary = { id: string; title: string; role: "owner" | "member" | "watcher"; mode: BoardMode; build_mode: BuildMode; visibility: "private"; draft_state: string; blocked: number; sessions: number; updated_at: string; members: Member[] };
+export type BoardSummary = { id: string; title: string; role: "owner" | "member" | "watcher"; mode: BoardMode; build_mode: BuildMode; visibility: "private"; draft_state: string; blocked: number; sessions: number; updated_at: string; members: Member[]; org_id?: string | null; org_name?: string | null };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -24,7 +24,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const getMe = () => call<{ user: Me }>("/api/me").then((d) => d.user);
 export const getBoards = () => call<{ boards: BoardSummary[] }>("/api/boards").then((d) => d.boards);
 export const getBoard = (id: string) => call<{ board: BoardSummary }>(`/api/boards/${id}`).then((d) => d.board);
-export const createBoard = (brief: string, o: { title?: string; build_mode?: BuildMode; attachments?: BriefAttachment[] } = {}) =>
+export const createBoard = (brief: string, o: { title?: string; build_mode?: BuildMode; attachments?: BriefAttachment[]; org_id?: string | null } = {}) =>
   call<{ board: BoardSummary }>("/api/boards", { method: "POST", body: JSON.stringify({ brief, ...o }) }).then((d) => d.board);
 
 // The brief (S-8): its attachments as the server stores them.
@@ -45,7 +45,7 @@ export const getSettings = (id: string) => call<{ settings: Settings }>(`/api/bo
 export const setBoardMode = (id: string, mode: BoardMode) =>
   call<{ id: string; mode: BoardMode }>(`/api/boards/${id}/mode`, { method: "PUT", body: JSON.stringify({ mode }) }).then((d) => d.mode);
 export type ShareLink = { id: string; access: "watch" | "full"; created_at: string; created_by: string; joined: number; url?: string };
-export type Group = { id: string; name: string; members: string[] };
+export type Group = { id: string; name: string; members: string[]; org_id?: string | null; org_name?: string | null };
 export type LinkPreview_ = { board: { id: string; title: string }; access: "watch" | "full"; role: Member["role"] | null };
 export const invite = (id: string, who: { login?: string; group?: string }, role: "member" | "watcher") =>
   call<{ added: number }>(`/api/boards/${id}/members`, { method: "POST", body: JSON.stringify({ ...who, role }) });
@@ -254,3 +254,31 @@ export type AgentRules = { markdown: string; custom: boolean };
 export const getAgentRules = (boardId: string) => call<{ rules: AgentRules; default: string }>(`/api/boards/${boardId}/rules`);
 export const saveAgentRules = (boardId: string, markdown: string | null) =>
   call<{ rules: AgentRules }>(`/api/boards/${boardId}/rules`, { method: "PUT", body: JSON.stringify({ markdown }) }).then((d) => d.rules);
+
+// Orgs (S-23): an org owns its boards, people and groups. A role is a named set of permissions.
+export type OrgRole = "superadmin" | "admin" | "member" | "guest";
+export type OrgStatus = "active" | "suspended" | "blocked";
+export type Permission = "boards.create" | "agents.use" | "members.manage" | "roles.manage" | "rules.edit";
+export type OrgSummary = { id: string; name: string; role: OrgRole; status: OrgStatus; members: number; boards: number };
+export type OrgMember = { id: string; login: string; name: string | null; avatar_url: string | null; role: OrgRole; status: OrgStatus; added_at: string };
+export type OrgDetail = { org: { id: string; name: string; created_at: string }; members: OrgMember[]; groups: Group[]; role: OrgRole; permissions: Permission[]; roles: Record<OrgRole, Permission[]>; permission_names: Record<Permission, string> };
+export const getOrgs = () => call<{ orgs: OrgSummary[] }>("/api/orgs").then((d) => d.orgs);
+export const createOrg = (name: string) => call<{ org: OrgSummary }>("/api/orgs", { method: "POST", body: JSON.stringify({ name }) }).then((d) => d.org);
+export const getOrg = (id: string) => call<OrgDetail>(`/api/orgs/${id}`);
+export const inviteToOrg = (id: string, login: string, role: OrgRole) => call<OrgDetail>(`/api/orgs/${id}/members`, { method: "POST", body: JSON.stringify({ login, role }) });
+export const updateOrgMember = (id: string, userId: string, change: { role?: OrgRole; status?: OrgStatus }) =>
+  call<OrgDetail>(`/api/orgs/${id}/members/${userId}`, { method: "PATCH", body: JSON.stringify(change) });
+export const removeOrgMember = (id: string, userId: string) => call<OrgDetail>(`/api/orgs/${id}/members/${userId}`, { method: "DELETE" });
+export const createOrgGroup = (id: string, name: string, logins: string[]) => call(`/api/orgs/${id}/groups`, { method: "POST", body: JSON.stringify({ name, logins }) });
+
+// Suspending and blocking on a board, and blocking a watcher from a session (S-23).
+export type Blocked = { id: string; login: string; name: string | null; avatar_url: string | null };
+export const setBoardMemberStatus = (boardId: string, userId: string, status: "active" | "suspended") =>
+  call(`/api/boards/${boardId}/members/${userId}`, { method: "PATCH", body: JSON.stringify({ status }) });
+export const getBoardBlocks = (boardId: string) => call<{ blocked: Blocked[] }>(`/api/boards/${boardId}/blocks`).then((d) => d.blocked);
+export const blockFromBoard = (boardId: string, userId: string) => call(`/api/boards/${boardId}/blocks/${userId}`, { method: "PUT" });
+export const unblockFromBoard = (boardId: string, userId: string) => call(`/api/boards/${boardId}/blocks/${userId}`, { method: "DELETE" });
+export const getSessionBlocks = (id: string) => call<{ blocked: Blocked[] }>(`/api/sessions/${id}/blocks`).then((d) => d.blocked);
+export const blockWatcher = (id: string, userId: string) => call(`/api/sessions/${id}/blocks/${userId}`, { method: "PUT" });
+export const unblockWatcher = (id: string, userId: string) => call(`/api/sessions/${id}/blocks/${userId}`, { method: "DELETE" });
+export const getWatchers = (id: string) => call<{ watchers: Watcher[] }>(`/api/sessions/${id}/watchers`).then((d) => d.watchers);

@@ -13,9 +13,15 @@ export async function watchersOf(sessionId: string): Promise<Watcher[]> {
 }
 
 // Only people invited to the session's board watch it; a session share link is not enough.
+// S-23: someone blocked from a session cannot watch it.
+export async function blockedFrom(userId: string, sessionId: string) {
+  const [b] = await sql`select 1 from session_blocks where session_id = ${sessionId} and user_id = ${userId}`;
+  return !!b;
+}
+
 export async function canWatch(userId: string, sessionId: string) {
   const [s] = await sql`select board_id from sessions where id = ${sessionId}`;
-  return !!s && !!(await boardRole(userId, s.board_id));
+  return !!s && !!(await boardRole(userId, s.board_id)) && !(await blockedFrom(userId, sessionId));
 }
 
 async function announce(sessionId: string, actor: string) {

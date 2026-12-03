@@ -3,6 +3,7 @@ import { boardsFor, createBoard, titleFromBrief } from "../boards";
 import { briefOf, checkAttachments, handOff, saveBrief, versionsOf } from "../briefs";
 import { config } from "../config";
 import { autoQueue } from "../lifecycle";
+import { can, orgRole } from "../orgs";
 import { sql } from "../db";
 import { emit } from "../events";
 import { body, err, json } from "../http";
@@ -31,7 +32,11 @@ function cleanBrief(v: unknown): string | Response {
 
 export async function create(req: Request, p: Principal) {
   if (p.kind !== "user") return err(403, "agents cannot create boards");
-  const { title, brief, build_mode, attachments } = await body<{ title?: string; brief?: string; build_mode?: Mode; attachments?: unknown }>(req);
+  const { title, brief, build_mode, attachments, org_id } = await body<{ title?: string; brief?: string; build_mode?: Mode; attachments?: unknown; org_id?: string | null }>(req);
+  // S-23: a board started in an org needs the permission to start boards there.
+  const org = org_id ? String(org_id) : null;
+  if (org && !(await orgRole(p.userId, org))) return err(404, "no such org");
+  if (org && !(await can(p.userId, org, "boards.create"))) return err(403, "your role in this org does not start boards");
   const b = cleanBrief(brief);
   if (b instanceof Response) return b;
   const mode = build_mode ?? "approval";
@@ -39,7 +44,7 @@ export async function create(req: Request, p: Principal) {
   const atts = await checkAttachments(p, null, attachments);
   if (typeof atts === "string") return err(400, atts);
   const t = String(title ?? "").trim().slice(0, 120) || titleFromBrief(b);
-  const board = await createBoard(p.userId, t, b, mode, atts);
+  const board = await createBoard(p.userId, t, b, mode, atts, org);
   await handOff(board.id, p.userId, 1);
   return json({ board: (await boardsFor(p.userId, board.id))[0] }, 201);
 }

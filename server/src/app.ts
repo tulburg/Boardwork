@@ -10,6 +10,7 @@ import * as push from "./routes/push";
 import * as designs from "./routes/designs";
 import * as drafting from "./routes/drafting";
 import * as invites from "./routes/invites";
+import * as orgs from "./routes/orgs";
 import * as privacy from "./routes/privacy";
 import * as questions from "./routes/questions";
 import * as sessions from "./routes/sessions";
@@ -128,6 +129,20 @@ const api: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/rules$/, (_r, _a, p) => invites.myRules(p)],
   ["GET", /^\/api\/boards\/([\w-]+)\/rules$/, (_r, [id], p) => invites.boardRules(id!, p)],
   ["PUT", /^\/api\/boards\/([\w-]+)\/rules$/, (r, [id], p) => invites.setBoardRules(r, id!, p)],
+  ["GET", /^\/api\/orgs$/, (_r, _a, p) => orgs.list(p)],
+  ["POST", /^\/api\/orgs$/, (r, _a, p) => orgs.create(r, p)],
+  ["GET", /^\/api\/orgs\/([\w-]+)$/, (_r, [id], p) => orgs.one(id!, p)],
+  ["POST", /^\/api\/orgs\/([\w-]+)\/members$/, (r, [id], p) => orgs.invite(r, id!, p)],
+  ["PATCH", /^\/api\/orgs\/([\w-]+)\/members\/([\w-]+)$/, (r, [id, u], p) => orgs.update(r, id!, u!, p)],
+  ["DELETE", /^\/api\/orgs\/([\w-]+)\/members\/([\w-]+)$/, (_r, [id, u], p) => orgs.remove(id!, u!, p)],
+  ["POST", /^\/api\/orgs\/([\w-]+)\/groups$/, (r, [id], p) => orgs.createGroup(r, id!, p)],
+  ["PATCH", /^\/api\/boards\/([\w-]+)\/members\/([\w-]+)$/, (r, [id, u], p) => orgs.setBoardStatus(r, id!, u!, p)],
+  ["GET", /^\/api\/boards\/([\w-]+)\/blocks$/, (_r, [id], p) => orgs.boardBlocks(id!, p)],
+  ["PUT", /^\/api\/boards\/([\w-]+)\/blocks\/([\w-]+)$/, (_r, [id, u], p) => orgs.block(id!, u!, p)],
+  ["DELETE", /^\/api\/boards\/([\w-]+)\/blocks\/([\w-]+)$/, (_r, [id, u], p) => orgs.unblock(id!, u!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/blocks$/, (_r, [id], p) => orgs.sessionBlocks(id!, p)],
+  ["PUT", /^\/api\/sessions\/([\w-]+)\/blocks\/([\w-]+)$/, (_r, [id, u], p) => orgs.blockWatcher(id!, u!, p)],
+  ["DELETE", /^\/api\/sessions\/([\w-]+)\/blocks\/([\w-]+)$/, (_r, [id, u], p) => orgs.unblockWatcher(id!, u!, p)],
 ];
 
 // S-20: what agents reach without a token: an invite's instructions, asking to join, collecting

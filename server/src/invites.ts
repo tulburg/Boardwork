@@ -199,8 +199,13 @@ export async function collect(id: string, rawSecret: string) {
   if (r.status === "denied") return { status: "denied" as const };
   if (r.status === "delivered") return { status: "delivered" as const, token: null, note: "the token was already collected" };
   if (!live(r)) return { status: "denied" as const };
-  const [s] = await sql`select state from sessions where id = ${r.session_id}`;
+  const [s] = await sql`select state, board_id from sessions where id = ${r.session_id}`;
   if (!s || s.state === "completed") return { status: "denied" as const };
+  // The author must still be able to act there, and to run agents (S-23).
+  const { boardRole } = await import("./access");
+  const { agentsAllowed } = await import("./orgs");
+  const role = await boardRole(r.created_by, s.board_id);
+  if ((role !== "owner" && role !== "member") || !(await agentsAllowed(r.created_by, s.board_id))) return { status: "denied" as const };
   // Claim the request first, so two polls at once cannot both get a token.
   const [claimed] = await sql`update agent_requests set status = 'delivered' where id = ${id} and status = 'approved' returning id`;
   if (!claimed) return { status: "delivered" as const, token: null, note: "the token was already collected" };

@@ -2,6 +2,7 @@
 // the board and session pages.
 import { NotificationSettings, useDesktopNotifications } from "./pages/NotificationSettings";
 import { AgentRequestPage } from "./pages/AgentInvites";
+import { OrgPage, OrgsPage } from "./pages/Orgs";
 import { ArtifactsPage } from "./pages/Artifacts";
 import { Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
@@ -56,6 +57,9 @@ export function App({ path: fixed }: { path?: string }) {
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;
   const ar = /^\/agent-requests\/([\w-]+)\/?$/.exec(path);
   if (ar) return <AgentRequestPage me={me} id={ar[1]!} />;
+  if (path === "/orgs" || path === "/orgs/") return <OrgsPage me={me} />;
+  const org = /^\/orgs\/([\w-]+)\/?$/.exec(path);
+  if (org) return <OrgPage me={me} id={org[1]!} />;
   if (path === "/new") return <NewBoard me={me} />;
   if (path === "/settings/notifications") return <NotificationSettings me={me} />;
   return <Dashboard me={me} />;

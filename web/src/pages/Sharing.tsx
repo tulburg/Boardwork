@@ -2,7 +2,7 @@
 // Only the owner changes any of it; everyone else sees the member list.
 import { Avatar, Button, Empty, Input, Pill, Segmented, Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type BoardSummary, type Group, type LinkPreview_, type Member, type ShareLink, createLink, getBoard, getGroups, getLinks, invite, joinLink, previewLink, removeMember, revokeLink } from "../api";
+import { type BoardSummary, type Group, type LinkPreview_, type Member, type ShareLink, createLink, getBoard, getGroups, getLinks, invite, joinLink, previewLink, removeMember, revokeLink, type Blocked, blockFromBoard, getBoardBlocks, setBoardMemberStatus, unblockFromBoard } from "../api";
 import { navigate } from "../nav";
 import { Topbar } from "./Topbar";
 import type { Me } from "../api";
@@ -10,18 +10,46 @@ import type { Me } from "../api";
 const ACCESS = { watch: "Watch only: can view the board and its sessions, cannot act", full: "Full access: joins as a member and works in sessions" } as const;
 const ROLE_LABEL: Record<string, string> = { owner: "Owner", member: "Member", watcher: "Watcher" };
 
-export function MembersView({ members, isOwner, onRemove }: { members: Member[]; isOwner: boolean; onRemove?: (m: Member) => void }) {
+export function MembersView({ members, isOwner, onRemove, onStatus, onBlock }: {
+  members: Member[]; isOwner: boolean; onRemove?: (m: Member) => void; onStatus?: (m: Member, s: "active" | "suspended") => void; onBlock?: (m: Member) => void;
+}) {
   return (
     <ul className="member-list">
       {members.map((m) => (
-        <li key={m.id} data-member={m.login}>
+        <li key={m.id} data-member={m.login} data-status={m.status ?? "active"}>
           <Avatar name={m.name ?? m.login} src={m.avatar_url} size={24} />
           <span className="who">{m.name ?? m.login}<span className="login">@{m.login}</span></span>
+          {m.status === "suspended" && <span className="status-tag" data-status="suspended">Suspended</span>}
           <span className="role">{ROLE_LABEL[m.role] ?? m.role}</span>
-          {isOwner && m.role !== "owner" && <Button size="sm" variant="ghost" onClick={() => onRemove?.(m)}>Remove</Button>}
+          {isOwner && m.role !== "owner" && (
+            <span className="member-actions">
+              {onStatus && <Button size="sm" variant="ghost" onClick={() => onStatus(m, m.status === "suspended" ? "active" : "suspended")}>{m.status === "suspended" ? "Restore" : "Suspend"}</Button>}
+              {onBlock && <Button size="sm" variant="ghost" onClick={() => onBlock(m)}>Block</Button>}
+              <Button size="sm" variant="ghost" onClick={() => onRemove?.(m)}>Remove</Button>
+            </span>
+          )}
         </li>
       ))}
     </ul>
+  );
+}
+
+// People blocked from the board: they cannot be invited or come back through a link.
+export function BlockedView({ blocked, onUnblock }: { blocked: Blocked[]; onUnblock: (b: Blocked) => void }) {
+  if (!blocked.length) return null;
+  return (
+    <div className="blocked-list">
+      <h3>Blocked</h3>
+      <ul className="member-list">
+        {blocked.map((b) => (
+          <li key={b.id} data-blocked={b.login}>
+            <Avatar name={b.name ?? b.login} src={b.avatar_url} size={24} />
+            <span className="who">{b.name ?? b.login}<span className="login">@{b.login}</span></span>
+            <Button size="sm" variant="ghost" onClick={() => onUnblock(b)}>Unblock</Button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -86,11 +114,13 @@ export function SharingSection({ board }: { board: BoardSummary }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [fresh, setFresh] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  const refresh = () => getBoard(board.id).then((b) => setMembers(b.members));
+  const [blocked, setBlocked] = useState<Blocked[]>([]);
+  const refresh = () => Promise.all([getBoard(board.id).then((b) => setMembers(b.members)), isOwner ? getBoardBlocks(board.id).then(setBlocked, () => {}) : null]);
   useEffect(() => {
     if (!isOwner) return;
     getLinks(board.id).then(setLinks, (e) => setError(e.message));
-    getGroups().then(setGroups, () => {});
+    getGroups().then((gs) => setGroups(gs.filter((g) => !g.org_id || g.org_id === board.org_id)), () => {});
+    getBoardBlocks(board.id).then(setBlocked, () => {});
   }, [board.id, isOwner]);
   const run = async (f: () => Promise<unknown>) => {
     setError("");
@@ -100,7 +130,11 @@ export function SharingSection({ board }: { board: BoardSummary }) {
     <>
       <section>
         <h2>Members</h2>
-        <MembersView members={members} isOwner={isOwner} onRemove={(m) => run(async () => (await removeMember(board.id, m.id), await refresh()))} />
+        <MembersView members={members} isOwner={isOwner}
+          onRemove={(m) => run(async () => (await removeMember(board.id, m.id), await refresh()))}
+          onStatus={(m, st) => run(async () => (await setBoardMemberStatus(board.id, m.id, st), await refresh()))}
+          onBlock={(m) => run(async () => (await blockFromBoard(board.id, m.id), await refresh()))} />
+        {isOwner && <BlockedView blocked={blocked} onUnblock={(b) => run(async () => (await unblockFromBoard(board.id, b.id), await refresh()))} />}
         {isOwner ? <InviteForm groups={groups} onInvite={(who, role) => run(async () => (await invite(board.id, who, role), await refresh()))} /> : <p className="note">Only the board's owner invites people.</p>}
       </section>
       {isOwner && (

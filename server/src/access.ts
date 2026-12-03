@@ -5,9 +5,14 @@ import type { Principal } from "./tokens";
 
 export type Access = "none" | "read" | "write";
 
+// S-23: a member suspended from the board, or not active in the board's org, has no role there.
 export async function boardRole(userId: string, boardId: string): Promise<string | null> {
-  const [m] = await sql`select role from board_members where board_id = ${boardId} and user_id = ${userId}`;
-  return m?.role ?? null;
+  const [m] = await sql`select bm.role, bm.status, b.org_id,
+      (select om.status from org_members om where om.org_id = b.org_id and om.user_id = ${userId}) as org_status
+    from board_members bm join boards b on b.id = bm.board_id where bm.board_id = ${boardId} and bm.user_id = ${userId}`;
+  if (!m || m.status !== "active") return null;
+  if (m.org_id && m.org_status !== "active") return null;
+  return m.role;
 }
 
 const fromRole = (role: string | null): Access => (role === "owner" || role === "member" ? "write" : role === "watcher" ? "read" : "none");
@@ -23,7 +28,9 @@ export async function sessionAccess(p: Principal, sessionId: string): Promise<Ac
   if (p.kind === "agent" && p.sessionId !== sessionId) return a !== "none" && s.board_id === (await agentBoard(p)) ? "read" : "none";
   if (a !== "none" || p.kind === "agent") return a;
   const [x] = await sql`select 1 from session_access where session_id = ${sessionId} and user_id = ${p.userId}`;
-  return x ? "read" : "none";
+  if (!x) return "none";
+  const { linkAdmissible } = await import("./privacy");
+  return (await linkAdmissible(sessionId, p.userId)) ? "read" : "none";
 }
 
 // The board an agent's session is on.
@@ -45,6 +52,12 @@ export async function roomAccess(p: Principal, room: string): Promise<Access> {
   if (!id) return "none";
   if (kind === "board") return boardAccess(p, id);
   if (kind === "session") return sessionAccess(p, id);
+  // S-23: an org's room carries changes to its members, for its active members.
+  if (kind === "org") {
+    if (p.kind !== "user") return "none";
+    const [m] = await sql`select 1 from org_members where org_id = ${id} and user_id = ${p.userId} and status = 'active'`;
+    return m ? "read" : "none";
+  }
   // S-27: a user's own room carries their notifications.
   if (kind === "user") return p.kind === "user" && p.userId === id ? "read" : "none";
   return "none";

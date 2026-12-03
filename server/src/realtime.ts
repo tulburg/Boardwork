@@ -63,8 +63,24 @@ function announce(server: Server<Conn>, room: string) {
   server.publish(room, JSON.stringify({ op: "presence", room, members: presenceOf(room), at: new Date().toISOString() }));
 }
 
+// Every open socket, so a user's live connections (and their agents', which act as them) can be
+// ended when they are suspended or blocked (S-23).
+const sockets = new Set<ServerWebSocket<Conn>>();
+export function disconnect(userId: string, reason = "your access changed"): number {
+  let n = 0;
+  for (const ws of sockets) {
+    if (ws.data.p.userId !== userId) continue;
+    try { ws.close(4003, reason); } catch {}
+    n++;
+  }
+  return n;
+}
+
 export function handlers(getServer: () => Server<Conn>) {
   return {
+    open(ws: ServerWebSocket<Conn>) {
+      sockets.add(ws);
+    },
     async message(ws: ServerWebSocket<Conn>, raw: string | Buffer): Promise<void> {
       let msg: any;
       try { msg = JSON.parse(String(raw)); } catch { return send(ws, { op: "error", error: "bad json" }); }
@@ -103,6 +119,7 @@ export function handlers(getServer: () => Server<Conn>) {
       }
     },
     close(ws: ServerWebSocket<Conn>) {
+      sockets.delete(ws);
       for (const room of [...ws.data.rooms]) leave(getServer(), ws, room);
     },
   };
