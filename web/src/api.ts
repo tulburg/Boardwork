@@ -207,3 +207,14 @@ export const replyToNote = (noteId: string, body: string) => post<Design>(`/api/
 export const snapshotDesign = (id: string, label = "") => post<Design>(`/api/sessions/${id}/design/versions`, { label });
 export const approveDesignVersion = (versionId: string) => post<Design>(`/api/design-versions/${versionId}/approve`);
 export const compareDesignVersions = (a: string, b: string) => call<{ from: { version: number }; to: { version: number }; frames: FrameChange[] }>(`/api/design-versions/${a}/compare/${b}`);
+
+// Session chat and notifications (S-27).
+export type ChatMention = { kind: "user"; id: string; login: string } | { kind: "agent" };
+export type ChatMessage = { id: string; body: string; mentions: ChatMention[]; attachments: unknown[]; created_at: string; who: { id: string; login: string; name: string | null; avatar_url: string | null; agent: boolean } };
+export type ChatPerson = { id: string; login: string; name: string | null; avatar_url: string | null };
+export type Chat = { messages: ChatMessage[]; people: ChatPerson[]; can_post: boolean; unread: number; last_read: string };
+export type AppNotification = { id: string; kind: "mention" | "question" | "message" | "completed"; session_id: string | null; actor: string; title: string; body: string; url: string; created_at: string; read_at: string | null };
+export const getChat = (id: string) => call<Chat>(`/api/sessions/${id}/chat`);
+export const postChat = (id: string, body: string) => call<{ message: ChatMessage }>(`/api/sessions/${id}/chat`, { method: "POST", body: JSON.stringify({ body }) }).then((d) => d.message);
+export const readChat = (id: string, upTo: string) => call<{ unread: number }>(`/api/sessions/${id}/chat/read`, { method: "POST", body: JSON.stringify({ up_to: upTo }) });
+export const getNotifications = () => call<{ notifications: AppNotification[] }>("/api/notifications").then((d) => d.notifications);

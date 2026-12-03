@@ -35,5 +35,7 @@ export async function roomAccess(p: Principal, room: string): Promise<Access> {
   if (!id) return "none";
   if (kind === "board") return boardAccess(p, id);
   if (kind === "session") return sessionAccess(p, id);
+  // S-27: a user's own room carries their notifications.
+  if (kind === "user") return p.kind === "user" && p.userId === id ? "read" : "none";
   return "none";
 }

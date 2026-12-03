@@ -2,6 +2,7 @@
 // who changed it and why, editing, and a diff between any two versions; its context.md (S-14);
 // and its timeline (S-16), the default view. The timeline (S-16)
 // and the session window (S-15) build on this page.
+import { ChatLoading, ChatPanel, ChatToggle, useChat } from "./Chat";
 import { DesignTab } from "./Design";
 import { openViewer } from "./Artifacts";
 import { Avatar, AvatarStack, Button, Composer, Empty, Input, LiveDot, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
@@ -29,7 +30,7 @@ export function WatchersStack({ watchers }: { watchers: Watcher[] }) {
   );
 }
 
-export function SessionHead({ session, children, onShare, onWatch, controls }: { session: SessionSummary; children?: React.ReactNode; onShare?: () => void; onWatch?: (on: boolean) => void; controls?: React.ReactNode }) {
+export function SessionHead({ session, children, onShare, onWatch, controls, chat }: { session: SessionSummary; children?: React.ReactNode; onShare?: () => void; onWatch?: (on: boolean) => void; controls?: React.ReactNode; chat?: React.ReactNode }) {
   return (
     <div className="board-head session-head">
       <div className="crumbs">
@@ -46,6 +47,7 @@ export function SessionHead({ session, children, onShare, onWatch, controls }: {
         <span className="head-right">
         <WatchersStack watchers={session.watchers ?? []} />
         {onWatch && session.can_watch && <Button size="sm" variant={session.watching ? "ghost" : undefined} aria-pressed={!!session.watching} onClick={() => onWatch(!session.watching)}>{session.watching ? "Unwatch" : "Watch"}</Button>}
+        {chat}
         <Button size="sm" onClick={() => openViewer(session.id, undefined, `Artifacts: ${session.title}`)}>Artifacts</Button>
         {onShare && session.access === "write" && <Button size="sm" onClick={onShare}>{session.can_manage ? "Share" : "Privacy"}</Button>}
         </span>
@@ -170,6 +172,7 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
   const [sharing, setSharing] = useState(false);
   const load = () => getSpec(id).then(setData, (e) => setError(e.message));
   const refresh = () => (setError(""), getSession(id).then(setSession, () => {}));
+  const chat = useChat(id, me?.id);
   useEffect(() => {
     getSession(id).then(setSession, (e) => setError(e.message));
     load();
@@ -193,6 +196,7 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
     <div className="app" data-route={`session/${id}`}>
       {top}
       <SessionHead session={session} onShare={() => setSharing(true)}
+        chat={<ChatToggle unread={chat.chat?.unread ?? 0} latest={chat.latest} open={chat.open} onClick={() => chat.setOpen(!chat.open)} />}
         controls={<StateControls session={session} me={me}
           onMove={(to) => doMove(id, to).then(refresh, (e) => setError(e.message))}
           onApprove={(on) => doApprove(id, on).then(setSession, (e) => setError(e.message))} />}
@@ -202,6 +206,7 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
       }}>
         <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }, { id: "design", label: "Design" }, { id: "details", label: "Details" }]} />
       </SessionHead>
+      <div className={chat.open ? "session-body with-chat" : "session-body"}>
       <main className="board-body">
         {error && session && <p className="bw-field-err">{error}</p>}
         {tab === "design" ? <DesignTab session={session} /> : tab === "details" ? <DetailsTab session={session} onChanged={refresh} /> : tab === "timeline" ? <TimelineTab id={id} access={session.access} off={messageOff(session)} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
@@ -228,6 +233,8 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
             onView={(v) => (v === data.spec.version ? setOld(null) : getSpec(id, v).then((d) => setOld(d.spec)), setEdit(false))} />
         </div>}
       </main>
+      {chat.open && (chat.chat ? <ChatPanel chat={chat.chat} onSend={chat.send} onClose={() => chat.setOpen(false)} /> : <ChatLoading />)}
+      </div>
       {sharing && <SessionSharing session={session} onClose={() => (setSharing(false), getSession(id).then(setSession, () => {}))} />}
     </div>
   );

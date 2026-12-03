@@ -238,6 +238,7 @@ export function ThemePicker({ value, onChange }: { value: Theme; onChange?: (t: 
 }
 
 export { Composer, Attachments, COMPOSER_SURFACES } from "./composer/Composer";
+export { EMOJI } from "./composer/emoji";
 export { Markdown } from "./composer/MarkdownView";
 export type { Surface, Person } from "./composer/Composer";
 export type { Attachment, LinkPreview, Message } from "./composer/attachments";

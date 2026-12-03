@@ -144,6 +144,10 @@ cookie only from the web app's origin (`WEB_URL`).
 | `GET /api/design-versions/<id>`, `GET /api/design-versions/<a>/compare/<b>` | A version's frames, or two versions frame by frame with what changed |
 | `POST /api/sessions/<id>/design/approval` | `{ text?, label? }`. The agent asks for approval: a version is saved and a design question blocks the session. Questions asked with `{ design: true }` link the canvas too. While a design question is open the session stays blocked |
 | `POST /api/design-versions/<id>/approve` | Approves a version and answers the question that asked for it, which unblocks the session |
+| `GET /api/sessions/<id>/chat` | The session's chat: its latest messages, the people who can be mentioned, whether you can post, and your unread count |
+| `POST /api/sessions/<id>/chat` | `{ body }` posts a message (Slack-style marks and `:emoji:` render in the app). People who may talk to the session's agent, and the agent. `@login` notifies that person; `@agent` notifies the session's agent. New messages arrive live as `chat.message` |
+| `POST /api/sessions/<id>/chat/read` | `{ up_to }` marks the chat read up to a message |
+| `GET /api/notifications`, `POST /api/notifications/read` | Your notifications (for an agent token, its session agent's), and `{ ids }` or `{ ids: "all" }` marks them read. They also arrive live in your own room, `user:<your id>`; agents get theirs in the session's room |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |

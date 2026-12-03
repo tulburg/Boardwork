@@ -4,6 +4,7 @@ import { caller, err, json } from "./http";
 import * as auth from "./routes/auth";
 import * as boards from "./routes/boards";
 import * as artifacts from "./routes/artifacts";
+import * as chat from "./routes/chat";
 import * as context from "./routes/context";
 import * as designs from "./routes/designs";
 import * as drafting from "./routes/drafting";
@@ -82,6 +83,11 @@ const api: [string, RegExp, Handler][] = [
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, false)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/states$/, (_r, [id], p) => sessions.states(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/chat$/, (_r, [id], p) => chat.list(id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/chat$/, (r, [id], p) => chat.create(r, id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/chat\/read$/, (r, [id], p) => chat.read(r, id!, p)],
+  ["GET", /^\/api\/notifications$/, (_r, _a, p) => chat.notifications(p)],
+  ["POST", /^\/api\/notifications\/read$/, (r, _a, p) => chat.readNotifications(r, p)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/design$/, (_r, [id], p) => designs.get(id!, p)],
   ["PUT", /^\/api\/sessions\/([\w-]+)\/design\/frames$/, (r, [id], p) => designs.putFrameRoute(r, id!, p)],
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/design\/frames\/([\w-]+)$/, (_r, [id, f], p) => designs.deleteFrame(id!, f!, p)],
