@@ -43,6 +43,9 @@ const server = Bun.serve<Pipe>({
     // S-20: agent invite links and the MCP script are served by the Boardwork server.
     "/invite/*": proxy,
     "/agent/*": proxy,
+    // S-29: the one-time links that pair a personal agent.
+    "/connect/*": proxy,
+    "/connect-agent": index,
     "/agent-requests/:id": index,
     "/orgs": index,
     "/orgs/:id": index,

@@ -2,7 +2,9 @@
 // browser's sign-in cookie goes along on the same origin.
 import type { Attachment, LinkPreview } from "@boardwork/ui";
 
-export type Me = { id: string; login: string; name: string | null; avatar_url: string | null };
+export type PersonalAgent = { name: string; connected_at: string; last_seen_at: string | null };
+// agent: the user's personal agent (S-29), or null until they pair one.
+export type Me = { id: string; login: string; name: string | null; avatar_url: string | null; agent?: PersonalAgent | null };
 export type Member = { id: string; login: string; name: string | null; avatar_url: string | null; role: string; status?: "active" | "suspended" };
 export type BuildMode = "approval" | "auto";
 export type BoardMode = "design" | "review" | "build";
@@ -21,7 +23,10 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-export const getMe = () => call<{ user: Me }>("/api/me").then((d) => d.user);
+export const getMe = () => call<{ user: Me; agent: PersonalAgent | null }>("/api/me").then((d) => ({ ...d.user, agent: d.agent }));
+export const getAgent = () => call<{ agent: PersonalAgent | null }>("/api/agent").then((d) => d.agent);
+export const startPairing = () => call<{ url: string; expires_at: string }>("/api/agent/pairings", { method: "POST", body: "{}" });
+export const unpairAgent = () => call<{ agent: null }>("/api/agent", { method: "DELETE" });
 export const getBoards = () => call<{ boards: BoardSummary[] }>("/api/boards").then((d) => d.boards);
 export const getBoard = (id: string) => call<{ board: BoardSummary }>(`/api/boards/${id}`).then((d) => d.board);
 export const createBoard = (brief: string, o: { title?: string; build_mode?: BuildMode; attachments?: BriefAttachment[]; org_id?: string | null; area?: string | null } = {}) =>

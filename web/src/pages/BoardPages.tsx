@@ -2,7 +2,7 @@
 // its settings. They share a header with the board's title and tabs.
 import { Attachments, Button, Composer, Empty, Input, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type BoardMode, type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, addSection, createBoardSession, getBoard, getBoardOutline, getBoardSessions, issueDraftingToken, renameSection, type Section, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
+import { type BoardMode, type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type PersonalAgent, type Settings, fromBriefAttachments, addSection, createBoardSession, getBoard, getBoardOutline, getBoardSessions, issueDraftingToken, renameSection, type Section, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
 import { appLink, inDesktop } from "../desktop";
 import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
@@ -60,7 +60,7 @@ export function BoardPage({ me, id, tab }: { me?: Me | null; id: string; tab: Bo
   if (error) return <BoardShell me={me} board={null} tab={tab}><Empty title="This board is not available">{error}</Empty></BoardShell>;
   return (
     <BoardShell me={me} board={board} tab={tab} onMode={switchMode} modeError={modeError}>
-      {!board ? <Spinner /> : tab === "brief" ? <BriefPage board={board} /> : tab === "settings" ? <SettingsPage board={board} /> : <BoardHome board={board} />}
+      {!board ? <Spinner /> : tab === "brief" ? <BriefPage board={board} /> : tab === "settings" ? <SettingsPage board={board} /> : <BoardHome board={board} agent={board.role === "owner" ? me?.agent ?? null : null} />}
     </BoardShell>
   );
 }
@@ -138,23 +138,31 @@ function SectionTitle({ title, count, onRename }: { title: string; count: number
   );
 }
 
-// S-22: hands the brief to an agent. The token drafts this board only and is shown once.
-export function DraftingAgent({ boardId, state, origin = typeof location === "undefined" ? "" : location.origin }: { boardId: string; state: string; origin?: string }) {
+// S-22, S-29: the brief goes to the owner's personal agent. A board-scoped drafting token can still
+// hand this one board to a different agent; it is shown once and drafts this board only.
+export function DraftingAgent({ boardId, state, agent, origin = typeof location === "undefined" ? "" : location.origin }: { boardId: string; state: string; agent?: PersonalAgent | null; origin?: string }) {
   const [token, setToken] = useState("");
+  const [other, setOther] = useState(false);
   const [error, setError] = useState("");
   if (state === "drafted") return null;
+  const issue = () => issueDraftingToken(boardId).then((t) => setToken(t.token), (e) => setError(e.message));
   return (
     <div className="drafting-agent">
       {token ? (
         <>
-          <p>Give your agent this token. It is shown once and drafts this board only.</p>
+          <p>Give the agent this token. It is shown once and drafts this board only.</p>
           <code className="bw-mono tok">{token}</code>
           <p className="note">{`The agent reads the brief with GET ${origin}/api/draft and posts every section and session, with specs, parents, dependencies and open questions, to POST ${origin}/api/draft. Both take the token as a Bearer header.`}</p>
+        </>
+      ) : agent && !other ? (
+        <>
+          <p>{state === "drafting" ? `${agent.name} is drafting this board's sessions.` : `The brief went to ${agent.name}, your agent. It drafts the sessions when it next checks in.`}</p>
+          <Button size="sm" variant="ghost" onClick={() => setOther(true)}>Use a different agent for this board</Button>
         </>
       ) : (
         <>
           <p>{state === "drafting" ? "An agent is drafting this board's sessions." : "This board's brief is waiting for an agent to draft its sessions."}</p>
-          <Button size="sm" onClick={() => issueDraftingToken(boardId).then((t) => setToken(t.token), (e) => setError(e.message))}>Connect a drafting agent</Button>
+          <Button size="sm" onClick={issue}>Connect a drafting agent</Button>
           {error && <span className="bw-field-err">{error}</span>}
         </>
       )}
@@ -186,21 +194,26 @@ export function NewSession({ onCreate }: { onCreate: (f: { title: string; descri
   );
 }
 
-function BoardHome({ board }: { board: BoardSummary }) {
+function BoardHome({ board, agent }: { board: BoardSummary; agent: PersonalAgent | null }) {
   const [sessions, setSessions] = useState<BoardSession[] | null>(null);
   const [sections, setSections] = useState<Section[]>([]);
   const [adding, setAdding] = useState("");
   const edit = board.role !== "watcher";
+  const [draftState, setDraftState] = useState(board.draft_state);
   useEffect(() => {
     const load = () => getBoardOutline(board.id).then((d) => (setSessions(d.sessions), setSections(d.sections)), () => setSessions([]));
     load();
-    const rt = realtime((e) => { if (e.type === "session.state" || e.type === "session.updated" || e.type === "board.sections") load(); });
+    const rt = realtime((e) => {
+      if (e.type === "session.state" || e.type === "session.updated" || e.type === "board.sections") load();
+      const st = (e.data as { draft_state?: string } | null)?.draft_state;
+      if (e.type === "board.brief" && st) setDraftState(st);
+    });
     rt.join(`board:${board.id}`);
     return () => rt.close();
   }, [board.id]);
   return (
     <div data-route={`board/${board.id}`}>
-      {edit && board.draft_state !== "none" && <DraftingAgent boardId={board.id} state={board.draft_state} />}
+      {edit && draftState !== "none" && <DraftingAgent boardId={board.id} state={draftState} agent={agent} />}
       {edit && (
         <div className="board-home-bar">
           <NewSession onCreate={async (f) => { const s = await createBoardSession(board.id, f); navigate(`/session/${s.id}/details`); }} />
@@ -210,7 +223,7 @@ function BoardHome({ board }: { board: BoardSummary }) {
         </div>
       )}
       {!sessions ? <Spinner /> : sessions.length || sections.length ? <SessionList sessions={sessions} sections={sections} onRename={edit ? (id, t) => renameSection(id, t).then(setSections, () => {}) : undefined} /> : (
-        <Empty title={board.draft_state === "waiting" ? "Waiting for an agent to draft this board's sessions" : "No sessions yet"}>The brief and settings are in the tabs above.</Empty>
+        <Empty title={draftState === "waiting" ? "Waiting for an agent to draft this board's sessions" : "No sessions yet"}>The brief and settings are in the tabs above.</Empty>
       )}
     </div>
   );

@@ -8,6 +8,7 @@ import { ArtifactsPage } from "./pages/Artifacts";
 import { Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
 import { ApiError, type Me, getMe } from "./api";
+import { ConnectAgentPage } from "./pages/ConnectAgent";
 import { onNavigate } from "./nav";
 import { Dashboard } from "./pages/Dashboard";
 import { BoardPage, type BoardTab } from "./pages/BoardPages";
@@ -31,17 +32,17 @@ function usePath(initial?: string) {
 }
 
 // undefined while loading, null when signed out.
-function useMe(): Me | null | undefined {
+function useMe(): [Me | null | undefined, (m: Me) => void] {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   useEffect(() => {
     getMe().then(setMe, (e) => setMe(e instanceof ApiError && e.status === 401 ? null : null));
   }, []);
-  return me;
+  return [me, setMe];
 }
 
 export function App({ path: fixed }: { path?: string }) {
   const path = usePath(fixed);
-  const me = useMe();
+  const [me, setMe] = useMe();
   useDesktopNotifications(me);
   if (path === "/ui" || path === "/ui/") return <Reference />;
   const b = /^\/board\/([\w-]+)(?:\/(brief|settings))?\/?$/.exec(path);
@@ -63,6 +64,10 @@ export function App({ path: fixed }: { path?: string }) {
   if (rbk) return <RulebookPage me={me} id={rbk[1]!} />;
   const org = /^\/orgs\/([\w-]+)\/?$/.exec(path);
   if (org) return <OrgPage me={me} id={org[1]!} />;
+  // S-29: pairing a personal agent is the step after sign-in, before the first brief.
+  const connect = <ConnectAgentPage me={me} onPaired={(agent) => setMe({ ...me, agent })} />;
+  if (path === "/connect-agent") return connect;
+  if (!me.agent && (path === "/" || path === "/new")) return connect;
   if (path === "/new") return <NewBoard me={me} />;
   if (path === "/settings/notifications") return <NotificationSettings me={me} />;
   return <Dashboard me={me} />;

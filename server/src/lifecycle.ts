@@ -1,4 +1,5 @@
 // The session lifecycle (S-12). States move only as listed below; every move is logged with who
+import type { Principal } from "./tokens";
 // made it and shown live. Queuing follows D-6: only once the board is ready for build (its build
 // mode, S-10); on approval-required boards an agent queues only sessions its user approved; on
 // other boards a session assigned to someone is queued for their agent without a click.
@@ -19,7 +20,7 @@ export const TRANSITIONS: Record<State, State[]> = {
 
 export const allowed = (from: State, to: State) => TRANSITIONS[from]?.includes(to) ?? false;
 
-export type Mover = { kind: "user" | "agent" | "drafter"; userId: string; actor: string };
+export type Mover = { kind: Principal["kind"]; userId: string; actor: string };
 
 // Why this move is refused, or null. Checks the table, the board's mode and D-6's approval rule.
 export async function refuseMove(sessionId: string, to: State, by: Mover): Promise<string | null> {

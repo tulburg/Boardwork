@@ -1,0 +1,171 @@
+// The personal agent: a user pairs one agent, every brief they send goes to it, and each new brief
+// version goes back to it to revise the sessions it affects.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { sql } from "../src/db";
+import { api, tlsServer, user } from "../../test/helpers";
+
+let srv: Awaited<ReturnType<typeof tlsServer>>, base: string;
+beforeAll(async () => {
+  srv = await tlsServer();
+  base = `https://localhost:${srv.port}`;
+});
+afterAll(() => { srv.stop(true); });
+
+const codeOf = (url: string) => url.split("/connect/")[1]!;
+
+async function paired(name = "Claude Code") {
+  const u = await user();
+  const link = await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
+  const r = await api(base, `/connect/${codeOf(link.data.url)}/pair`, { method: "POST", body: { agent_name: name } });
+  return { u, agent: r.data.token as string, link: link.data.url as string, pair: r };
+}
+
+describe("pairing", () => {
+  test("a one-time link pairs the user's agent, and the user sees it", async () => {
+    const u = await user();
+    expect((await api(base, "/api/me", { token: u.token })).data.agent).toBeNull();
+    const link = await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
+    expect(link.status).toBe(201);
+    const code = codeOf(link.data.url);
+    const page = await fetch(`${base}/connect/${code}`, { tls: { rejectUnauthorized: false } } as any);
+    expect(await page.text()).toContain("# Connect to Boardwork");
+    const r = await api(base, `/connect/${code}/pair`, { method: "POST", body: { agent_name: "Claude Code" } });
+    expect(r.status).toBe(201);
+    expect(r.data.token).toStartWith("bwp_");
+    // The link works once.
+    expect((await api(base, `/connect/${code}/pair`, { method: "POST", body: {} })).status).toBe(404);
+    const me = await api(base, "/api/me", { token: u.token });
+    expect(me.data.agent.name).toBe("Claude Code");
+    expect((await api(base, "/api/me", { token: r.data.token })).data.kind).toBe("personal");
+  });
+
+  test("a new link replaces the old one, and pairing again replaces the old agent", async () => {
+    const { u, agent, link } = await paired("First");
+    const again = await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
+    const second = await api(base, `/connect/${codeOf(again.data.url)}/pair`, { method: "POST", body: { agent_name: "Second" } });
+    expect(second.status).toBe(201);
+    expect((await api(base, "/api/agent/inbox", { token: agent })).status).toBe(401);
+    expect((await api(base, "/api/agent", { token: u.token })).data.agent.name).toBe("Second");
+    const third = await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
+    await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
+    expect((await api(base, `/connect/${codeOf(third.data.url)}/pair`, { method: "POST", body: {} })).status).toBe(404);
+    expect(link).not.toBe(third.data.url);
+  });
+
+  test("an expired link does not pair, and unpairing revokes the agent", async () => {
+    const u = await user();
+    const link = await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
+    await sql`update agent_pairings set expires_at = now() - interval '1 minute' where user_id = ${u.id}`;
+    expect((await api(base, `/connect/${codeOf(link.data.url)}/pair`, { method: "POST", body: {} })).status).toBe(404);
+    const p = await paired();
+    expect((await api(base, "/api/agent", { method: "DELETE", token: p.u.token })).status).toBe(200);
+    expect((await api(base, "/api/agent/inbox", { token: p.agent })).status).toBe(401);
+  });
+
+  test("the agent's token reaches only its own routes, and only the user pairs", async () => {
+    const { agent } = await paired();
+    expect((await api(base, "/api/boards", { token: agent })).status).toBe(403);
+    expect((await api(base, "/api/agent/pairings", { method: "POST", token: agent })).status).toBe(403);
+    const other = await user();
+    expect((await api(base, "/api/agent/inbox", { token: other.token })).status).toBe(403);
+  });
+});
+
+describe("briefs go to the agent", () => {
+  test("the agent drafts a new board's sessions from its brief", async () => {
+    const { u, agent } = await paired();
+    const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Recipes\n\nA recipe sharing app." } })).data.board.id;
+    const inbox = await api(base, "/api/agent/inbox", { token: agent });
+    expect(inbox.data.boards).toEqual([expect.objectContaining({ board_id: b, version: 1, drafted_version: null })]);
+    const read = await api(base, `/api/agent/boards/${b}`, { token: agent });
+    expect(read.data.brief.markdown).toContain("recipe sharing");
+    expect(read.data.previous).toBeNull();
+    const d = await api(base, `/api/agent/boards/${b}/draft`, { method: "POST", token: agent, body: {
+      version: 1, sections: [{ key: "core", title: "Core" }],
+      sessions: [{ key: "list", title: "Recipe list page", section: "core" }, { title: "Recipe detail page", section: "core", depends_on: ["list"] }],
+    } });
+    expect(d.status).toBe(201);
+    expect(Object.keys(d.data.sessions)).toEqual(["list"]);
+    expect((await sql`select count(*)::int as n from sessions where board_id = ${b}`)[0].n).toBe(2);
+    expect((await sql`select draft_state, drafted_version from boards where id = ${b}`)[0]).toEqual({ draft_state: "drafted", drafted_version: 1 });
+    expect((await api(base, "/api/agent/inbox", { token: agent })).data.boards).toEqual([]);
+  });
+
+  test("a new brief version goes back to the agent, which revises the sessions it affects", async () => {
+    const { u, agent } = await paired();
+    const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Shop\n\nSell shoes." } })).data.board.id;
+    const first = await api(base, `/api/agent/boards/${b}/draft`, { method: "POST", token: agent, body: { version: 1, sessions: [{ key: "cart", title: "Cart page" }] } });
+    const cart = first.data.sessions.cart as string;
+    await api(base, `/api/boards/${b}/brief`, { method: "PUT", token: u.token, body: { markdown: "# Shop\n\nSell shoes and socks. The cart holds both." } });
+    expect((await sql`select draft_state from boards where id = ${b}`)[0].draft_state).toBe("waiting");
+    expect((await api(base, "/api/agent/inbox", { token: agent })).data.boards).toEqual([expect.objectContaining({ board_id: b, version: 2, drafted_version: 1 })]);
+    const read = await api(base, `/api/agent/boards/${b}`, { token: agent });
+    expect(read.data.previous.version).toBe(1);
+    expect(read.data.sessions.map((s: any) => s.id)).toEqual([cart]);
+    const r = await api(base, `/api/agent/boards/${b}/draft`, { method: "POST", token: agent, body: {
+      version: 2, sessions: [{ title: "Socks catalogue" }],
+      updates: [{ id: cart, description: "The cart holds shoes and socks.", note: "Socks were added to the brief." }],
+    } });
+    expect(r.status).toBe(201);
+    expect(r.data.updated).toEqual([cart]);
+    expect((await sql`select description from sessions where id = ${cart}`)[0].description).toBe("The cart holds shoes and socks.");
+    const entry = await sql`select body, by_agent from timeline_entries where session_id = ${cart} order by created_at desc limit 1`;
+    expect(entry[0]).toEqual({ body: "Brief version 2 changed this session. Socks were added to the brief.", by_agent: true });
+    expect((await sql`select draft_state, drafted_version from boards where id = ${b}`)[0]).toEqual({ draft_state: "drafted", drafted_version: 2 });
+  });
+
+  test("the agent works only the user's own boards, and drafts only real versions and sessions", async () => {
+    const { u, agent } = await paired();
+    const other = await user();
+    const theirs = (await api(base, "/api/boards", { method: "POST", token: other.token, body: { brief: "# Theirs" } })).data.board.id;
+    expect((await api(base, `/api/agent/boards/${theirs}`, { token: agent })).status).toBe(404);
+    const mine = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Mine" } })).data.board.id;
+    const post = (body: object) => api(base, `/api/agent/boards/${mine}/draft`, { method: "POST", token: agent, body });
+    expect((await post({ version: 2, sessions: [] })).status).toBe(400);
+    expect((await post({ version: 1, updates: [{ id: "ses_nope", title: "Nope nope" }] })).status).toBe(400);
+  });
+});
+
+describe("the Boardwork MCP server as a personal agent", () => {
+  test("connects from a link, waits for a brief, reads it and drafts the board", async () => {
+    const u = await user();
+    const link = (await api(base, "/api/agent/pairings", { method: "POST", token: u.token })).data.url as string;
+    const dir = mkdtempSync(join(tmpdir(), "bw-mcp-"));
+    const child = spawn("node", [new URL("../../packages/mcp/boardwork-mcp.mjs", import.meta.url).pathname, base], {
+      env: { ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: "0", BOARDWORK_MCP_STATE: join(dir, "state.json"), BOARDWORK_MCP_WAIT_MS: "300", BOARDWORK_MCP_POLL_MS: "100", NODE_NO_WARNINGS: "1" },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const waiting = new Map<number, (m: any) => void>();
+    createInterface({ input: child.stdout! }).on("line", (l) => { const m = JSON.parse(l); waiting.get(m.id)?.(m); });
+    let n = 0;
+    const rpc = (method: string, params: object = {}) => new Promise<any>((r) => { const id = ++n; waiting.set(id, r); child.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"); });
+    const tool = async (name: string, args: object = {}) => {
+      const r = await rpc("tools/call", { name, arguments: args });
+      return { text: r.result.content[0].text as string, error: !!r.result.isError };
+    };
+    try {
+      await rpc("initialize", { protocolVersion: "2024-11-05" });
+      const names = (await rpc("tools/list")).result.tools.map((t: any) => t.name);
+      expect(names).toEqual(expect.arrayContaining(["connect", "inbox", "read_brief", "submit_draft", "join"]));
+      expect((await tool("inbox")).text).toContain("Not connected yet");
+      const code = link.split("/connect/")[1];
+      const c = await tool("connect", { link: `${base}/connect/${code}`, agent_name: "Test agent" });
+      expect(c.text).toContain("personal agent (Test agent)");
+      expect((await tool("inbox", { wait_seconds: 0 })).text).toContain("No briefs waiting");
+      const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Notes app" } })).data.board.id;
+      expect((await tool("inbox")).text).toContain(`board ${b}): brief version 1, not drafted yet`);
+      expect(JSON.parse((await tool("read_brief", { board_id: b })).text).brief.markdown).toBe("# Notes app");
+      const d = await tool("submit_draft", { board_id: b, version: 1, sessions: [{ key: "list", title: "Notes list page" }] });
+      expect(d.error).toBe(false);
+      expect(d.text).toContain("Brief version 1 is done");
+      expect((await sql`select title from sessions where board_id = ${b}`).map((r: any) => r.title)).toEqual(["Notes list page"]);
+    } finally {
+      child.kill();
+    }
+  }, 15_000);
+});

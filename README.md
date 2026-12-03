@@ -64,10 +64,20 @@ be added to `remote.urls` in `desktop/capabilities/default.json`.
 
 ## Sign-in and tokens
 
-Users sign in with GitHub. Create an OAuth app at github.com/settings/developers with the
-callback `https://<server>/auth/github/callback`, then set `GITHUB_CLIENT_ID`,
-`GITHUB_CLIENT_SECRET`, `PUBLIC_URL` (the server's URL) and `WEB_URL` (where to land after sign-in).
-Signing in sets an HttpOnly, Secure `bw_token` cookie.
+Users sign in with GitHub through a GitHub App. Register one at github.com/settings/apps/new
+with the callback `https://<server>/auth/github/callback`, no webhook, no permissions (sign-in
+reads only the public profile) and "Any account" so everyone can sign in. Then put its client ID
+and a client secret in `.env` at the repo root (git ignores it) as `GITHUB_CLIENT_ID` and
+`GITHUB_CLIENT_SECRET`, with `PUBLIC_URL` (the server's URL) and `WEB_URL` (where to land after
+sign-in). Signing in sets an HttpOnly, Secure `bw_token` cookie.
+
+After signing in, a user pairs their personal agent (S-29) before writing a brief: the Agent
+page makes a one-time link (15 minutes) that the agent exchanges at `POST /connect/<code>/pair`
+for a `bwp_` token. That token reaches only `/api/me` and `/api/agent`: the agent's inbox of
+boards whose latest brief it has not drafted, each board's brief with the version it drafted
+before, and the draft it posts back, which can create sessions and revise existing ones. Every
+new brief version goes back to the board owner's agent. The MCP server wraps this with
+`connect`, `inbox`, `read_brief` and `submit_draft`.
 
 In development the web dev server forwards `/api`, `/auth` and the `/ws` socket to the server, so
 the app and its cookie share one origin. Set `PUBLIC_URL=http://localhost:3000` and use

@@ -28,6 +28,7 @@ export function NewBoard({ me }: { me: Me }) {
       <main className="new-board">
         <h1>New board</h1>
         <p>Describe what this board is for, like an MVP, the next release or a bug hunt. Attach files, links to other boards and anything else the project needs.</p>
+        {me.agent && <p className="note">{`The brief goes to ${me.agent.name}, your agent, which creates the board's sessions. When you edit the brief later, it revises them.`}</p>}
         <Composer
           surface="brief"
           unfurl={unfurlLink}

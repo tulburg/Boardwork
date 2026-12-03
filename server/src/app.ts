@@ -11,6 +11,8 @@ import * as designs from "./routes/designs";
 import * as drafting from "./routes/drafting";
 import * as invites from "./routes/invites";
 import * as orgs from "./routes/orgs";
+import * as personal from "./routes/personal";
+import { agentOf } from "./personal";
 import * as privacy from "./routes/privacy";
 import * as questions from "./routes/questions";
 import * as sessions from "./routes/sessions";
@@ -27,8 +29,16 @@ type Handler = (req: Request, params: string[], p: Principal) => Promise<Respons
 const api: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/me$/, async (_r, _a, p) => {
     const [u] = await sql`select id, login, name, avatar_url from users where id = ${p.userId}`;
-    return json({ user: u, kind: p.kind, session_id: p.kind === "agent" ? p.sessionId : null, board_id: p.kind === "drafter" ? p.boardId : null });
+    const agent = p.kind === "user" || p.kind === "personal" ? await agentOf(p.userId) : null;
+    return json({ user: u, kind: p.kind, session_id: p.kind === "agent" ? p.sessionId : null, board_id: p.kind === "drafter" ? p.boardId : null, agent });
   }],
+  // The personal agent, paired with its user.
+  ["GET", /^\/api\/agent$/, (_r, _a, p) => personal.status(p)],
+  ["DELETE", /^\/api\/agent$/, (_r, _a, p) => personal.disconnect(p)],
+  ["POST", /^\/api\/agent\/pairings$/, (_r, _a, p) => personal.startPairing(p)],
+  ["GET", /^\/api\/agent\/inbox$/, (_r, _a, p) => personal.inbox(p)],
+  ["GET", /^\/api\/agent\/boards\/([\w-]+)$/, (_r, [id], p) => personal.board(id!, p)],
+  ["POST", /^\/api\/agent\/boards\/([\w-]+)\/draft$/, (r, [id], p) => personal.draft(r, id!, p)],
   ["POST", /^\/api\/agent-tokens$/, (r, _a, p) => tokens.create(r, p)],
   ["GET", /^\/api\/tokens$/, (_r, _a, p) => tokens.list(p)],
   ["DELETE", /^\/api\/tokens\/([\w-]+)$/, (_r, [id], p) => tokens.revoke(id, p)],
@@ -153,6 +163,8 @@ const api: [string, RegExp, Handler][] = [
 const MCP_SCRIPT = new URL("../../packages/mcp/boardwork-mcp.mjs", import.meta.url);
 const open: [string, RegExp, (req: Request, params: string[]) => Promise<Response> | Response][] = [
   ["GET", /^\/invite\/(bwi_[\w-]+)$/, (_r, [t]) => invites.read(t!)],
+  ["GET", /^\/connect\/(bwc_[\w-]+)$/, (_r, [c]) => personal.read(c!)],
+  ["POST", /^\/connect\/(bwc_[\w-]+)\/pair$/, (r, [c]) => personal.pairRoute(r, c!)],
   ["POST", /^\/invite\/(bwi_[\w-]+)\/join$/, (r, [t]) => invites.join(r, t!)],
   ["GET", /^\/invite\/requests\/([\w-]+)$/, (r, [id]) => invites.poll(r, id!)],
   ["GET", /^\/agent\/boardwork-mcp\.mjs$/, () => new Response(Bun.file(MCP_SCRIPT), { headers: { "content-type": "text/javascript; charset=utf-8" } })],
@@ -177,6 +189,7 @@ export async function handle(req: Request): Promise<Response> {
     if (!m || req.method !== method) continue;
     const p = await caller(req);
     if (!p) return err(401, "sign in or send a valid token");
+    if (p.kind === "personal" && pathname !== "/api/me" && !pathname.startsWith("/api/agent")) return err(403, "a personal agent token only reaches /api/me and /api/agent");
     if (p.kind === "drafter" && !DRAFTER_PATHS.has(pathname)) return err(403, "a drafting token only reads the brief and posts the draft (/api/draft)");
     // S-20: an invited agent loads the board's rules of engagement before it changes anything.
     if (p.kind === "agent" && p.rulesPending && req.method !== "GET") return err(428, "load the board's rules of engagement first: GET /api/rules");

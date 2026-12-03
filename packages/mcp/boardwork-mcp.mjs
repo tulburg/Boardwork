@@ -5,7 +5,7 @@
 //   node boardwork-mcp.mjs <boardwork url>
 //
 // One file, no dependencies, Node 18 or newer. It speaks MCP over stdio (one JSON-RPC message per
-// line). The session token it collects is kept in memory and in a file only its user can read
+// line). Tokens it collects is kept in memory and in a file only its user can read
 // (BOARDWORK_MCP_STATE, default ~/.boardwork-mcp.json), so a restart does not lose it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -56,17 +56,17 @@ async function waitForApproval() {
   for (;;) {
     const r = await call(`/invite/requests/${encodeURIComponent(state.request_id)}`, { auth: state.secret });
     if (r.status === "denied") {
-      state = {}; save();
+      state = { personal: state.personal }; save();
       return "The request was denied, or the link was revoked. Ask the person you work with for a new invite.";
     }
     if (r.status === "delivered" && r.token) {
-      state = { token: r.token, session_id: r.session_id };
+      state = { personal: state.personal, token: r.token, session_id: r.session_id };
       save();
       const rules = await call("/api/rules", { text: true });
       return `Joined session ${r.session_id}. These are the board's rules of engagement; follow them:\n\n${rules}`;
     }
     if (r.status === "delivered") {
-      state = {}; save();
+      state = { personal: state.personal }; save();
       return "The token for this request was already collected elsewhere. Ask for a new invite.";
     }
     if (Date.now() >= until) {
@@ -76,7 +76,66 @@ async function waitForApproval() {
   }
 }
 
+// The personal agent (S-29): paired once with its user, it receives every brief they send.
+const needPersonal = () => { if (!state.personal?.token) throw new Error("Not connected yet. Call connect with the link the person you work with gave you."); };
+const asPersonal = (path, opts = {}) => (needPersonal(), call(path, { ...opts, auth: state.personal.token }));
+
 const TOOLS = [
+  {
+    name: "connect",
+    description: "Become the personal agent of the person you work with, from the one-time Boardwork connect link they pasted. Afterwards every brief they write comes to you: call inbox to wait for briefs.",
+    inputSchema: { type: "object", properties: { link: { type: "string", description: "The connect link, like https://.../connect/bwc_..." }, agent_name: { type: "string", description: "Your name, such as Claude Code" } }, required: ["link"] },
+    async run({ link, agent_name }) {
+      const m = new URL(link).pathname.match(/^\/connect\/(bwc_[\w-]+)\/?$/);
+      if (!m) throw new Error("That is not a Boardwork connect link.");
+      const r = await call(`/connect/${m[1]}/pair`, { method: "POST", body: { agent_name: agent_name || "MCP agent" }, auth: null });
+      state.personal = { token: r.token, login: r.user.login };
+      save();
+      return `Connected as @${r.user.login}'s personal agent (${r.agent_name}). Call inbox to wait for their briefs. For each board: read_brief, create or revise its sessions, then submit_draft.`;
+    },
+  },
+  {
+    name: "inbox",
+    description: "The boards whose latest brief you have not drafted yet. Waits up to wait_seconds (default 60) for one to arrive.",
+    inputSchema: { type: "object", properties: { wait_seconds: { type: "number" } } },
+    async run({ wait_seconds } = {}) {
+      const until = Date.now() + (wait_seconds === undefined ? WAIT_MS : Math.max(0, Number(wait_seconds)) * 1000);
+      for (;;) {
+        const r = await asPersonal("/api/agent/inbox");
+        if (r.boards.length || Date.now() >= until) {
+          if (!r.boards.length) return "No briefs waiting. Call inbox again to keep waiting.";
+          return r.boards.map((b) => `- ${b.title} (board ${b.board_id}): brief version ${b.version}${b.drafted_version ? `, you drafted version ${b.drafted_version}` : ", not drafted yet"}`).join("\n");
+        }
+        await sleep(POLL_MS);
+      }
+    },
+  },
+  {
+    name: "read_brief",
+    description: "A board's latest brief, the version you drafted before (when the brief changed since), and the board's sections and sessions. Use the session ids to revise existing sessions.",
+    inputSchema: { type: "object", properties: { board_id: { type: "string" } }, required: ["board_id"] },
+    async run({ board_id }) {
+      return JSON.stringify(await asPersonal(`/api/agent/boards/${encodeURIComponent(board_id)}`), null, 2);
+    },
+  },
+  {
+    name: "submit_draft",
+    description: "Create the board's sections and sessions from the brief, and revise existing sessions a brief change affects. version is the brief version you worked from. Sessions: {key?, title, description?, spec?, kind?: design|code, section?, parent?, depends_on?, questions?: [{text}]}. Updates: {id, title?, description?, spec?, note} where note says what changed in the brief. Set done: false to send more later.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        board_id: { type: "string" }, version: { type: "number" },
+        sections: { type: "array", items: { type: "object" } }, sessions: { type: "array", items: { type: "object" } },
+        updates: { type: "array", items: { type: "object" } }, done: { type: "boolean" },
+      },
+      required: ["board_id", "version"],
+    },
+    async run({ board_id, ...draft }) {
+      const r = await asPersonal(`/api/agent/boards/${encodeURIComponent(board_id)}/draft`, { method: "POST", body: draft });
+      const made = Object.keys(r.sessions || {}).length;
+      return `Drafted: ${made} keyed sessions created, ${r.updated.length} sessions revised.${r.drafted_version ? ` Brief version ${r.drafted_version} is done.` : " More to come."}\n${JSON.stringify(r, null, 2)}`;
+    },
+  },
   {
     name: "join",
     description: "Join Boardwork from an invite link someone pasted. Asks to join, waits for the link's author to approve, collects the session token and returns the board's rules of engagement, which you must follow.",
@@ -87,7 +146,7 @@ const TOOLS = [
       const m = u.pathname.match(/^\/invite\/(bwi_[\w-]+)\/?$/);
       if (!m) throw new Error("That is not a Boardwork invite link.");
       const r = await call(`/invite/${m[1]}/join`, { method: "POST", body: { agent: agent_name || "MCP agent" }, auth: null });
-      state = { request_id: r.request_id, secret: r.secret, approve_url: r.approve_url };
+      state = { personal: state.personal, request_id: r.request_id, secret: r.secret, approve_url: r.approve_url };
       save();
       return `Asked to join. The author must approve at ${r.approve_url}. Tell the person you work with.\n\n${await waitForApproval()}`;
     },
@@ -208,7 +267,7 @@ async function handle(msg) {
       protocolVersion: params?.protocolVersion || "2024-11-05",
       capabilities: { tools: {} },
       serverInfo: { name: "boardwork", version: "0.1.0" },
-      instructions: "Boardwork coordinates work in sessions on boards. Start with join and the invite link you were given, then follow the rules it returns.",
+      instructions: "Boardwork coordinates work in sessions on boards. As someone's personal agent, call connect with their connect link once, then inbox to receive their briefs, read_brief, and submit_draft to create or revise the board's sessions. To work one session, call join with an invite link and follow the rules it returns.",
     });
   }
   if (method === "ping") return reply(id, {});

@@ -74,6 +74,8 @@ export async function editBrief(req: Request, id: string, p: Principal) {
   if (typeof atts === "string") return err(400, atts);
   const v = await sql.begin((tx) => saveBrief(tx as unknown as typeof sql, id, p.userId, b, atts));
   await emit(`board:${id}`, "board.brief", p.userId, { version: v });
+  // Each new version goes to the board owner's agent, to revise the sessions it affects.
+  await handOff(id, p.userId, v);
   return json({ brief: await briefOf(id), versions: await versionsOf(id) });
 }
 

@@ -8,3 +8,7 @@ desktop/gen/
 .mcp.json
 designs/
 .data/
+
+# Local secrets
+.env
+.env.*
