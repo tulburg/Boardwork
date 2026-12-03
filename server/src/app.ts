@@ -6,6 +6,7 @@ import * as boards from "./routes/boards";
 import * as artifacts from "./routes/artifacts";
 import * as chat from "./routes/chat";
 import * as context from "./routes/context";
+import * as push from "./routes/push";
 import * as designs from "./routes/designs";
 import * as drafting from "./routes/drafting";
 import * as privacy from "./routes/privacy";
@@ -86,6 +87,11 @@ const api: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/sessions\/([\w-]+)\/chat$/, (_r, [id], p) => chat.list(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/chat$/, (r, [id], p) => chat.create(r, id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/chat\/read$/, (r, [id], p) => chat.read(r, id!, p)],
+  ["GET", /^\/api\/push\/key$/, () => push.key()],
+  ["POST", /^\/api\/push\/subscriptions$/, (r, _a, p) => push.add(r, p)],
+  ["DELETE", /^\/api\/push\/subscriptions$/, (r, _a, p) => push.remove(r, p)],
+  ["GET", /^\/api\/me\/notification-settings$/, (_r, _a, p) => push.getSettings(p)],
+  ["PUT", /^\/api\/me\/notification-settings$/, (r, _a, p) => push.putSettings(r, p)],
   ["GET", /^\/api\/notifications$/, (_r, _a, p) => chat.notifications(p)],
   ["POST", /^\/api\/notifications\/read$/, (r, _a, p) => chat.readNotifications(r, p)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/design$/, (_r, [id], p) => designs.get(id!, p)],

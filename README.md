@@ -148,6 +148,9 @@ cookie only from the web app's origin (`WEB_URL`).
 | `POST /api/sessions/<id>/chat` | `{ body }` posts a message (Slack-style marks and `:emoji:` render in the app). People who may talk to the session's agent, and the agent. `@login` notifies that person; `@agent` notifies the session's agent. New messages arrive live as `chat.message` |
 | `POST /api/sessions/<id>/chat/read` | `{ up_to }` marks the chat read up to a message |
 | `GET /api/notifications`, `POST /api/notifications/read` | Your notifications (for an agent token, its session agent's), and `{ ids }` or `{ ids: "all" }` marks them read. They also arrive live in your own room, `user:<your id>`; agents get theirs in the session's room |
+| `GET /api/push/key` | The server's VAPID public key, for a browser to subscribe to push |
+| `POST`, `DELETE /api/push/subscriptions` | Saves (`{ endpoint, keys: { p256dh, auth } }`) or removes (`{ endpoint }`) this browser's push subscription. Only known push services are accepted (Google, Mozilla, Apple, Microsoft) |
+| `GET`, `PUT /api/me/notification-settings` | `{ notify: { question, mention, message, completed } }`: which events notify you. All are on until turned off |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |
@@ -163,6 +166,16 @@ An agent works with an agent token, valid for one session only:
 An agent token never does more than its author: it stops working when the session completes, or
 when its author is removed from the board or made a watcher.
 
+
+### Notifications
+
+People hear about a session blocked on a question for them, a mention, a message on a session they
+watch, and a session they watch completing, unless they turn that event off in Notifications (top
+bar). In the browser these come as web push, once push is turned on there; `/sw.js` shows them. The
+desktop app shows them as system notifications. Push is signed with a VAPID key from
+`BOARDWORK_VAPID_PUBLIC_KEY` and `BOARDWORK_VAPID_PRIVATE_KEY` (base64url, raw), or one made on first
+use and kept in `BOARDWORK_DATA/vapid.json`; set `BOARDWORK_VAPID_SUBJECT` to a `mailto:` or https
+contact for push services (default `WEB_URL`). Serve `/sw.js` from the web app's root.
 ## Realtime
 
 Clients connect to `/ws` over TLS (wss) with a token, sent as an `Authorization: Bearer` header

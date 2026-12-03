@@ -284,3 +284,14 @@
 .chat-toggle { display: inline-flex; align-items: center; gap: var(--space-2); }
 .chat-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 1px; border-radius: 10px; background: var(--amber-text, #b45309); color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; }
 .chat-badge .n { min-width: 8px; text-align: center; }
+.settings-page { display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; padding: var(--space-8, 32px) var(--space-6); }
+.settings-page h1 { margin: 0; font-size: var(--text-xl, 24px); color: var(--text); }
+.settings-page h2 { margin: 0 0 var(--space-3); font-size: var(--text-md); font-weight: var(--weight-strong); color: var(--text); }
+.notify-kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.notify-kinds label { display: flex; align-items: flex-start; gap: var(--space-3); cursor: pointer; }
+.notify-kinds input { margin-top: 3px; }
+.notify-kinds .l { display: block; color: var(--text); }
+.notify-kinds .h { display: block; font-size: var(--text-sm); color: var(--muted); }
+.push-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.push-row .note { margin: 0; }
+.settings-err { max-width: 640px; margin: 0 auto; padding: 0 var(--space-6); }

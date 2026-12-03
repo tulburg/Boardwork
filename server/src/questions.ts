@@ -8,7 +8,9 @@ import { record } from "./context";
 import { sql } from "./db";
 import { emit } from "./events";
 import { setState, type State } from "./sessions";
+import { notifyAll } from "./notifications";
 import { addEntry, updateEntryData } from "./timeline";
+import { watchersOf } from "./watchers";
 
 export const TARGETS = ["author", "supervisor", "watchers"] as const;
 export type Target = (typeof TARGETS)[number];
@@ -39,6 +41,10 @@ export async function ask(sessionId: string, a: { text: string; target: Target; 
   await sql`insert into session_questions (id, session_id, entry_id, target, decision, text, asked_by, previous_state, design, design_version)
             values (${id}, ${sessionId}, ${entry.id}::bigint, ${a.target}, ${a.decision}, ${a.text}, ${a.userId}, ${previous}, ${!!a.design}, ${a.design?.version ?? null})`;
   if (s.state !== "blocked") await setState(sessionId, "blocked", a.actor);
+  // S-28: the people the question is for hear about it.
+  const [info] = await sql`select s.title, s.author_id, b.owner_id from sessions s join boards b on b.id = s.board_id where s.id = ${sessionId}`;
+  const to = a.target === "author" ? [info.author_id] : a.target === "supervisor" ? [info.owner_id] : (await watchersOf(sessionId)).map((w) => w.id);
+  await notifyAll(to, { sessionId, kind: "question", actor: a.actor, title: `${info.title} is blocked on a question for you`, body: a.text.slice(0, 300), url: `/session/${sessionId}` });
   const [q] = await questionsOf(sessionId).then((l) => l.filter((x) => x.id === id));
   await emit(`session:${sessionId}`, "question", a.actor, { question: q, state: "blocked" });
   return q!;

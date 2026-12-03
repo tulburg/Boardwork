@@ -18,6 +18,12 @@ export async function setState(sessionId: string, state: State, actor: string) {
   const data = { session: s.id, state: s.state };
   await emit(`session:${s.id}`, "session.state", actor, data);
   await emit(`board:${s.board_id}`, "session.state", actor, data);
+  // S-28: watchers hear when a session they watch completes.
+  if (state === "completed" && from !== "completed") {
+    const [{ notifyAll }, { watchersOf }] = await Promise.all([import("./notifications"), import("./watchers")]);
+    const [t] = await sql`select title from sessions where id = ${sessionId}`;
+    await notifyAll((await watchersOf(sessionId)).map((w) => w.id), { sessionId, kind: "completed", actor, title: `${t.title} is completed`, url: `/session/${sessionId}` }, [actor]);
+  }
   return s;
 }
 

@@ -218,3 +218,12 @@ export const getChat = (id: string) => call<Chat>(`/api/sessions/${id}/chat`);
 export const postChat = (id: string, body: string) => call<{ message: ChatMessage }>(`/api/sessions/${id}/chat`, { method: "POST", body: JSON.stringify({ body }) }).then((d) => d.message);
 export const readChat = (id: string, upTo: string) => call<{ unread: number }>(`/api/sessions/${id}/chat/read`, { method: "POST", body: JSON.stringify({ up_to: upTo }) });
 export const getNotifications = () => call<{ notifications: AppNotification[] }>("/api/notifications").then((d) => d.notifications);
+
+// Push and notification settings (S-28).
+export type NotifyKind = "mention" | "question" | "message" | "completed";
+export const getPushKey = () => call<{ public_key: string }>("/api/push/key").then((d) => d.public_key);
+export const savePushSubscription = (s: PushSubscriptionJSON) => call("/api/push/subscriptions", { method: "POST", body: JSON.stringify(s) });
+export const deletePushSubscription = (endpoint: string) => call("/api/push/subscriptions", { method: "DELETE", body: JSON.stringify({ endpoint }) });
+export const getNotifySettings = () => call<{ notify: Record<NotifyKind, boolean> }>("/api/me/notification-settings").then((d) => d.notify);
+export const saveNotifySettings = (notify: Partial<Record<NotifyKind, boolean>>) =>
+  call<{ notify: Record<NotifyKind, boolean> }>("/api/me/notification-settings", { method: "PUT", body: JSON.stringify({ notify }) }).then((d) => d.notify);

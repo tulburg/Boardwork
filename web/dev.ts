@@ -40,6 +40,9 @@ const server = Bun.serve<Pipe>({
     "/artifacts/:id/:artifact": index,
     "/api/*": proxy,
     "/auth/*": proxy,
+    "/settings/notifications": index,
+    // The service worker must be served from the root to control the whole app (S-28).
+    "/sw.js": new Response(Bun.file(new URL("./public/sw.js", import.meta.url)), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } }),
     "/favicon.png": new Response(Bun.file(new URL("./public/favicon.png", import.meta.url))),
   },
   fetch(req, srv) {

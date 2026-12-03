@@ -3,7 +3,7 @@
 // notifies. Unread counts come from each user's read mark.
 import { sql } from "./db";
 import { emit } from "./events";
-import { notify } from "./notifications";
+import { notify, notifyWatchers } from "./notifications";
 
 export type Mention = { kind: "user"; id: string; login: string } | { kind: "agent" };
 export type ChatMessage = { id: string; body: string; mentions: Mention[]; attachments: unknown[]; created_at: string; who: { id: string; login: string; name: string | null; avatar_url: string | null; agent: boolean } };
@@ -69,5 +69,6 @@ export async function post(sessionId: string, m: { body: string; attachments: un
       await notify({ userId: x.id, sessionId, kind: "mention", actor: m.actor, title: `${from} mentioned you in ${s.title}`, body: excerpt, url: `/session/${sessionId}` });
     }
   }
+  await notifyWatchers(sessionId, full!.who, m.body, m.actor, mentions.flatMap((x) => (x.kind === "user" ? [x.id] : [])));
   return full!;
 }

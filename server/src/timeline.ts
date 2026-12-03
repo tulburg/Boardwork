@@ -57,6 +57,7 @@ export async function addEntry(sessionId: string, e: { kind: Kind; body: string;
     values (${sessionId}, ${e.kind}, ${e.authorId}, ${e.byAgent}, ${e.body}, ${e.data}, ${e.replyTo ?? null}) returning id::text`;
   const [full] = (await rows(sessionId, r.id)).map(row);
   await emit(`session:${sessionId}`, "timeline.entry", e.actor, full);
+  if (e.kind === "message" || e.kind === "reply") await (await import("./notifications")).notifyWatchers(sessionId, full!.who, e.body, e.actor);
   return full!;
 }
 
