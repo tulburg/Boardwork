@@ -209,3 +209,7 @@ export function ThemePicker({ value, onChange }: { value: Theme; onChange?: (t: 
     </div>
   );
 }
+
+export { Composer, Attachments, COMPOSER_SURFACES } from "./composer/Composer";
+export type { Surface, Person } from "./composer/Composer";
+export type { Attachment, LinkPreview, Message } from "./composer/attachments";

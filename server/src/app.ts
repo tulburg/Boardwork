@@ -4,6 +4,7 @@ import { caller, err, json } from "./http";
 import * as auth from "./routes/auth";
 import * as sessions from "./routes/sessions";
 import * as tokens from "./routes/tokens";
+import { unfurl } from "./routes/unfurl";
 import type { Principal } from "./tokens";
 
 type Handler = (req: Request, params: string[], p: Principal) => Promise<Response> | Response;
@@ -15,6 +16,7 @@ const api: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/agent-tokens$/, (r, _a, p) => tokens.create(r, p)],
   ["GET", /^\/api\/tokens$/, (_r, _a, p) => tokens.list(p)],
   ["DELETE", /^\/api\/tokens\/([\w-]+)$/, (_r, [id], p) => tokens.revoke(id, p)],
+  ["GET", /^\/api\/unfurl$/, (r) => unfurl(r)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];
 

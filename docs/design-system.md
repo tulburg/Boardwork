@@ -49,6 +49,29 @@ Light values sit on `:root`, dark on `[data-theme="dark"]`. With no `data-theme`
 decides. `setTheme("light" | "dark" | "system")` switches it. Any element can carry `data-theme` to
 theme just its subtree, which the reference page uses to show both at once.
 
+## Composer
+
+`Composer` is the one text box for every place a user writes: the board brief, session messages,
+chat, question answers and comments (S-6). Every message surface uses it; pass the surface so it
+gets the right label, placeholder and send button.
+
+```tsx
+<Composer surface="session" people={members} unfurl={unfurlLink} onSend={(m) => post(m)} />
+```
+
+- Markdown converts as you type, the same editor as Spill's brief: `**bold**`, `*italic*`,
+  `__underline__`, `~~strike~~`, `` `code` ``, `[text](url)`, `# `, `- `, `1. `, `[ ] `, `> `,
+  ```` ``` ```` and `---`. Undo, redo and Tab indenting work.
+- Pasting HTML keeps its structure: code stays code, lists stay lists, links and headings carry
+  over (`composer/paste.ts`).
+- Pasting, dropping or picking files attaches them. A pasted link on its own attaches as a link
+  with a title, description and image from `GET /api/unfurl` (public addresses only). Each
+  attachment shows a thumbnail and can be removed before sending.
+- `@` lists the people and agents passed in `people`; `:` and two letters list emoji. Arrows,
+  Enter or Tab pick, Escape closes.
+- Cmd+Enter or the button sends `{ markdown, mentions, attachments }`. Uploading the files is the
+  surface's job.
+
 ## Components
 
 Each Spill component, what it became, and whether it was kept or changed. The class lists are in

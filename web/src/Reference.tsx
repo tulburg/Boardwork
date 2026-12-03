@@ -1,15 +1,23 @@
 // The design system reference page (S-5): every @boardwork/ui component, in light and dark.
 import {
-  Button, Card, Checks, Chip, Dot, Empty, IconButton, Input, Kbd, LiveDot, Menu, MenuItem, MenuSeparator,
+  Button, Card, Composer, Checks, Chip, Dot, Empty, IconButton, Input, Kbd, LiveDot, Menu, MenuItem, MenuSeparator,
   Option, Pill, Progress, SESSION_STATES, SearchField, SearchGroup, SearchRow, Seal, Segmented, SectionTag,
   Sheet, Spinner, Tabs, ThemePicker, VersionTag,
 } from "@boardwork/ui";
 import type { ReactNode } from "react";
+import { unfurlLink } from "./api";
+
+const PEOPLE = [
+  { handle: "tolu", name: "Tolu", kind: "user" as const },
+  { handle: "ada", name: "Ada", kind: "user" as const },
+  { handle: "claude", name: "Claude", kind: "agent" as const },
+  { handle: "codex", name: "Codex", kind: "agent" as const },
+];
 
 // Every component the reference page shows; the test checks each renders in both themes.
 export const REFERENCE_COMPONENTS = [
   "Button", "IconButton", "Kbd", "Pill", "Dot", "LiveDot", "SectionTag", "Chip", "VersionTag", "Card", "Seal",
-  "Progress", "Spinner", "Tabs", "Segmented", "Menu", "SearchField", "Input", "Option", "Checks", "Sheet", "Empty", "ThemePicker",
+  "Progress", "Spinner", "Tabs", "Segmented", "Menu", "SearchField", "Input", "Option", "Checks", "Sheet", "Empty", "ThemePicker", "Composer",
 ] as const;
 
 function Item({ name, children }: { name: (typeof REFERENCE_COMPONENTS)[number]; children: ReactNode }) {
@@ -105,6 +113,16 @@ function Gallery() {
         </Sheet>
       </Item>
       <Item name="Empty"><Empty title="No sessions yet">Draft one from the board's brief.</Empty></Item>
+      <Item name="Composer">
+        <div className="ref-col ref-composers">
+          {(["brief", "session", "chat"] as const).map((s) => (
+            <div key={s} className="ref-surface" data-surface-demo={s}>
+              <span>{s === "brief" ? "Board brief" : s === "session" ? "Session message" : "Chat"}</span>
+              <Composer surface={s} people={PEOPLE} unfurl={unfurlLink} onSend={(m) => console.log("send", s, m)} />
+            </div>
+          ))}
+        </div>
+      </Item>
       <Item name="ThemePicker"><div className="ref-col"><ThemePicker value="system" /></div></Item>
     </>
   );
@@ -118,6 +136,8 @@ const css = `
 .ref-item > h3 { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--muted); }
 .ref-demo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ref-cards { display: flex; flex-direction: column; gap: var(--space-4); }
+.ref-surface { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.ref-composers { gap: var(--space-5); }
 .ref-col { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; max-width: 440px; }
 `;
 

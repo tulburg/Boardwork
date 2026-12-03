@@ -15,7 +15,7 @@ test("the reference page renders every component in light and dark", () => {
 });
 
 test("every component the package exports appears on the reference page", () => {
-  const parts = new Set(["MenuItem", "MenuSeparator", "SearchGroup", "SearchRow", "Checkbox"]);
+  const parts = new Set(["MenuItem", "MenuSeparator", "SearchGroup", "SearchRow", "Checkbox", "Attachments"]);
   const exported = Object.entries(ui).filter(([n, v]) => typeof v === "function" && /^[A-Z]/.test(n)).map(([n]) => n);
   for (const n of exported) if (!parts.has(n)) expect(REFERENCE_COMPONENTS as readonly string[]).toContain(n);
 });
@@ -33,4 +33,14 @@ test("setTheme sets or clears data-theme", () => {
   expect(attrs.get("data-theme")).toBe("dark");
   ui.setTheme("system", root);
   expect(attrs.has("data-theme")).toBe(false);
+});
+
+test("the same composer is used on the brief, session message and chat surfaces", () => {
+  for (const pane of panes) {
+    for (const s of ["brief", "session", "chat"]) {
+      const demo = pane.slice(pane.indexOf(`data-surface-demo="${s}"`));
+      expect(demo).toContain(`class="bw-composer" data-surface="${s}"`);
+      expect(demo).toContain(ui.COMPOSER_SURFACES[s as "brief"].placeholder.replace(/'/g, "&#x27;"));
+    }
+  }
 });
