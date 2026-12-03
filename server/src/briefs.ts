@@ -70,4 +70,6 @@ export async function versionsOf(boardId: string) {
 export async function handOff(boardId: string, actor: string, version: number) {
   await sql`update boards set draft_state = 'waiting' where id = ${boardId} and draft_state in ('none', 'drafted')`;
   await emit(`board:${boardId}`, "board.brief", actor, { version, handoff: "drafting-agent", draft_state: "waiting" });
+  // S-30: the board owner's personal agent hears of it at once.
+  await (await import("./personal")).briefSent(boardId, version, actor);
 }

@@ -60,5 +60,7 @@ export async function roomAccess(p: Principal, room: string): Promise<Access> {
   }
   // S-27: a user's own room carries their notifications.
   if (kind === "user") return p.kind === "user" && p.userId === id ? "read" : "none";
+  // S-30: the personal agent's own room carries the briefs sent to it, for that agent only.
+  if (kind === "agent") return p.kind === "personal" && p.userId === id ? "read" : "none";
   return "none";
 }

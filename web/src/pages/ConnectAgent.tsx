@@ -1,8 +1,9 @@
 // S-29: the step after GitHub sign-in. The user pairs their personal agent, which receives every
 // brief they write, creates the board's sessions, and revises them when the brief changes.
 import { Button } from "@boardwork/ui";
+import { AgentAvatar } from "./Topbar";
 import { useEffect, useState } from "react";
-import { type Me, type PersonalAgent, getAgent, startPairing, unpairAgent } from "../api";
+import { type Me, type PersonalAgent, startPairing, unpairAgent } from "../api";
 import { navigate } from "../nav";
 import { Topbar } from "./Topbar";
 
@@ -21,11 +22,14 @@ export function ConnectAgentView({ me, agent, link, origin, onLink, onUnpair, on
         <li data-done={paired} aria-current={paired ? undefined : "step"}>Your agent</li>
         <li aria-current={paired ? "step" : undefined}>First brief</li>
       </ol>
-      <h1>{paired ? `${agent!.name} is your agent` : "Connect your agent"}</h1>
+      <h1>{paired ? "Agent connected" : "Connect your agent"}</h1>
       <p>Your agent works with you as a pair. Every brief you write goes to it, and it creates the board's sessions. When you change a brief, it revises the sessions the change affects.</p>
       {paired ? (
         <>
-          <p className="note">{`Connected ${new Date(agent!.connected_at).toLocaleString()}. ${agent!.last_seen_at ? `Last checked in ${new Date(agent!.last_seen_at).toLocaleString()}.` : "It has not checked for briefs yet."}`}</p>
+          <div className="agent-card">
+            <AgentAvatar agent={agent!} size={36} />
+            <span className="who">{agent!.name}<span className="note">{agent!.listening ? "Listening for your briefs" : "Not listening right now. It picks up briefs when it next checks in."}</span></span>
+          </div>
           <div className="share-new">
             <Button variant="primary" onClick={onDone ?? (() => navigate("/new"))}>Write a brief</Button>
             <Button variant="ghost" onClick={onLink} disabled={busy}>Connect a different agent</Button>
@@ -52,22 +56,13 @@ export function ConnectAgentView({ me, agent, link, origin, onLink, onUnpair, on
   );
 }
 
-export function ConnectAgentPage({ me, onPaired }: { me: Me; onPaired: (a: PersonalAgent | null) => void }) {
-  const [agent, setAgent] = useState<PersonalAgent | null>(me.agent ?? null);
+// The agent arrives over the socket (S-30): me.agent changes the moment it pairs, with no refresh.
+export function ConnectAgentPage({ me, onUnpaired, onDone }: { me: Me; onUnpaired: () => void; onDone: () => void }) {
   const [link, setLink] = useState<Link | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => void getAgent().then(setAgent, () => {}), []);
-  // While a link is out, check every two seconds for an agent paired after it was made. The app
-  // learns of the new agent when the user moves on, so this page stays to confirm the pairing.
-  useEffect(() => {
-    if (!link) return;
-    const before = agent?.connected_at ?? null;
-    const t = setInterval(() => getAgent().then((a) => {
-      if (a && a.connected_at !== before) { setAgent(a); setLink(null); }
-    }, () => {}), 2000);
-    return () => clearInterval(t);
-  }, [link]);
+  const paired = me.agent?.connected_at;
+  useEffect(() => setLink(null), [paired]);
   const run = async (f: () => Promise<void>) => {
     setBusy(true); setError("");
     try { await f(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -76,10 +71,10 @@ export function ConnectAgentPage({ me, onPaired }: { me: Me; onPaired: (a: Perso
     <div className="app">
       <Topbar me={me} />
       <main className="signin">
-        <ConnectAgentView me={me} agent={agent} link={link} busy={busy} error={error} origin={typeof location === "undefined" ? "" : location.origin}
+        <ConnectAgentView me={me} agent={me.agent ?? null} link={link} busy={busy} error={error} origin={typeof location === "undefined" ? "" : location.origin}
           onLink={() => run(async () => setLink(await startPairing()))}
-          onDone={() => { onPaired(agent); navigate("/new"); }}
-          onUnpair={() => run(async () => { await unpairAgent(); setAgent(null); onPaired(null); })} />
+          onDone={onDone}
+          onUnpair={() => run(async () => { await unpairAgent(); onUnpaired(); })} />
       </main>
     </div>
   );

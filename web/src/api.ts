@@ -2,7 +2,7 @@
 // browser's sign-in cookie goes along on the same origin.
 import type { Attachment, LinkPreview } from "@boardwork/ui";
 
-export type PersonalAgent = { name: string; connected_at: string; last_seen_at: string | null };
+export type PersonalAgent = { name: string; connected_at: string; last_seen_at: string | null; listening?: boolean };
 // agent: the user's personal agent (S-29), or null until they pair one.
 export type Me = { id: string; login: string; name: string | null; avatar_url: string | null; agent?: PersonalAgent | null };
 export type Member = { id: string; login: string; name: string | null; avatar_url: string | null; role: string; status?: "active" | "suspended" };

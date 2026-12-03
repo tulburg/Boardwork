@@ -20,11 +20,12 @@ async function proxy(req: Request): Promise<Response> {
 }
 
 // One upstream socket per browser socket; messages queue until the upstream is open.
-type Pipe = { cookie: string; origin: string; up?: WebSocket; queue: string[] };
+type Pipe = { cookie: string; origin: string; auth: string; protocols: string[]; up?: WebSocket; queue: string[] };
 
 const server = Bun.serve<Pipe>({
   port,
   development: true,
+  idleTimeout: 70,
   routes: {
     "/": index,
     "/ui": index,
@@ -57,14 +58,21 @@ const server = Bun.serve<Pipe>({
   },
   fetch(req, srv) {
     if (new URL(req.url).pathname === "/ws") {
-      const ok = srv.upgrade(req, { data: { cookie: req.headers.get("cookie") ?? "", origin: req.headers.get("origin") ?? "", queue: [] } });
+      // S-30: agents send their token as a Bearer header or a "bw-token.<token>" subprotocol; pass both on.
+      const protocols = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      const ok = srv.upgrade(req, {
+        data: { cookie: req.headers.get("cookie") ?? "", origin: req.headers.get("origin") ?? "", auth: req.headers.get("authorization") ?? "", protocols, queue: [] },
+        headers: protocols.includes("boardwork") ? { "Sec-WebSocket-Protocol": "boardwork" } : undefined,
+      });
       return ok ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
     }
     return new Response("Not found", { status: 404 });
   },
   websocket: {
     open(ws: ServerWebSocket<Pipe>) {
-      const up = new WebSocket(wsUrl, { headers: { cookie: ws.data.cookie, origin: ws.data.origin }, tls: { rejectUnauthorized: false } } as any);
+      const headers: Record<string, string> = { cookie: ws.data.cookie, origin: ws.data.origin };
+      if (ws.data.auth) headers.authorization = ws.data.auth;
+      const up = new WebSocket(wsUrl, { headers, protocols: ws.data.protocols.length ? ws.data.protocols : undefined, tls: { rejectUnauthorized: false } } as any);
       ws.data.up = up;
       up.onopen = () => { for (const m of ws.data.queue.splice(0)) up.send(m); };
       up.onmessage = (e) => ws.send(String(e.data));

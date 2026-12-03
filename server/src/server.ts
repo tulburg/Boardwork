@@ -11,6 +11,8 @@ export function createServer(o: Options = {}): Server<Conn> {
   server = Bun.serve<Conn>({
     port: o.port ?? 0,
     tls: o.tls,
+    // S-30: an agent's inbox request may wait up to 55 seconds for a brief.
+    idleTimeout: 70,
     async fetch(req, srv) {
       const path = new URL(req.url).pathname;
       if (path === "/ws") return upgrade(req, srv, !!o.allowInsecure);

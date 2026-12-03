@@ -10,7 +10,7 @@ import { ModeSwitch } from "./BoardMode";
 import { BUILD_MODES, BuildModeChoice } from "./BuildMode";
 import { SharingSection } from "./Sharing";
 import { AgentInvites, AgentRules } from "./AgentInvites";
-import { Topbar } from "./Topbar";
+import { AgentAvatar, Topbar } from "./Topbar";
 
 export type BoardTab = "board" | "brief" | "settings";
 
@@ -138,6 +138,12 @@ function SectionTitle({ title, count, onRename }: { title: string; count: number
   );
 }
 
+// S-30: what the board owner's agent is doing with the brief, in one line.
+export function agentStatus(agent: PersonalAgent, state: string): string {
+  if (state === "drafting") return `${agent.name} is drafting this board's sessions`;
+  return agent.listening ? `${agent.name} has the brief and is starting` : `The brief is waiting for ${agent.name}. It is not listening right now and picks the brief up when it next checks in.`;
+}
+
 // S-22, S-29: the brief goes to the owner's personal agent. A board-scoped drafting token can still
 // hand this one board to a different agent; it is shown once and drafts this board only.
 export function DraftingAgent({ boardId, state, agent, origin = typeof location === "undefined" ? "" : location.origin }: { boardId: string; state: string; agent?: PersonalAgent | null; origin?: string }) {
@@ -156,7 +162,11 @@ export function DraftingAgent({ boardId, state, agent, origin = typeof location 
         </>
       ) : agent && !other ? (
         <>
-          <p>{state === "drafting" ? `${agent.name} is drafting this board's sessions.` : `The brief went to ${agent.name}, your agent. It drafts the sessions when it next checks in.`}</p>
+          <div className="agent-working" data-state={state} data-listening={!!agent.listening}>
+            <AgentAvatar agent={agent} size={24} />
+            <span>{agentStatus(agent, state)}</span>
+            {(state === "drafting" || agent.listening) && <span className="working-dots" aria-hidden="true"><i /><i /><i /></span>}
+          </div>
           <Button size="sm" variant="ghost" onClick={() => setOther(true)}>Use a different agent for this board</Button>
         </>
       ) : (
@@ -223,7 +233,7 @@ function BoardHome({ board, agent }: { board: BoardSummary; agent: PersonalAgent
         </div>
       )}
       {!sessions ? <Spinner /> : sessions.length || sections.length ? <SessionList sessions={sessions} sections={sections} onRename={edit ? (id, t) => renameSection(id, t).then(setSections, () => {}) : undefined} /> : (
-        <Empty title={draftState === "waiting" ? "Waiting for an agent to draft this board's sessions" : "No sessions yet"}>The brief and settings are in the tabs above.</Empty>
+        <Empty title={agent && (draftState === "waiting" || draftState === "drafting") ? `Sessions appear here as ${agent.name} drafts them` : draftState === "waiting" ? "Waiting for an agent to draft this board's sessions" : "No sessions yet"}>The brief and settings are in the tabs above.</Empty>
       )}
     </div>
   );

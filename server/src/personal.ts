@@ -3,18 +3,68 @@
 // and each new brief version goes back to the agent to revise the sessions it affects.
 import { config } from "./config";
 import { sql } from "./db";
+import { emit } from "./events";
 import { hashToken, idOf, newToken } from "./tokens";
 
 const PAIRING_MINUTES = 15;
 export const pairingUrl = (code: string) => `${config.webUrl}/connect/${code}`;
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 
-export type PersonalAgent = { name: string; connected_at: string; last_seen_at: string | null };
+export type PersonalAgent = { name: string; connected_at: string; last_seen_at: string | null; listening: boolean };
+
+// S-30: an agent is listening while it holds the socket in its room or a waiting inbox request.
+// The user's pages hear when that changes; a short grace keeps a re-request from flickering.
+const graceMs = () => Number(process.env.BOARDWORK_LISTEN_GRACE_MS ?? 5000);
+const listeners = new Map<string, number>();
+const online = new Set<string>();
+const graces = new Map<string, ReturnType<typeof setTimeout>>();
+export const isListening = (userId: string) => (listeners.get(userId) ?? 0) > 0 || graces.has(userId);
+
+const announce = (userId: string, listening: boolean) => emit(`user:${userId}`, "agent.presence", `agent:personal:${userId}`, { listening });
+
+export function listenStart(userId: string) {
+  listeners.set(userId, (listeners.get(userId) ?? 0) + 1);
+  const g = graces.get(userId);
+  if (g) { clearTimeout(g); graces.delete(userId); }
+  if (!online.has(userId)) { online.add(userId); void announce(userId, true); }
+}
+
+export function listenStop(userId: string) {
+  const n = Math.max(0, (listeners.get(userId) ?? 0) - 1);
+  if (n) { listeners.set(userId, n); return; }
+  listeners.delete(userId);
+  if (graces.has(userId)) return;
+  graces.set(userId, setTimeout(() => {
+    graces.delete(userId);
+    if ((listeners.get(userId) ?? 0) === 0 && online.delete(userId)) void announce(userId, false);
+  }, graceMs()));
+}
+
+// Inbox requests waiting for a brief, woken the moment one is sent.
+const waiters = new Map<string, Set<() => void>>();
+export function waitForBrief(userId: string, ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const set = waiters.get(userId) ?? new Set();
+    waiters.set(userId, set);
+    const done = () => { clearTimeout(t); set.delete(done); signal?.removeEventListener("abort", done); resolve(); };
+    const t = setTimeout(done, ms);
+    signal?.addEventListener("abort", done);
+    set.add(done);
+  });
+}
+
+// A brief was sent or changed: tell the board owner's agent at once.
+export async function briefSent(boardId: string, version: number, actor: string) {
+  const [b] = await sql`select b.title, m.user_id from boards b join board_members m on m.board_id = b.id and m.role = 'owner' where b.id = ${boardId}`;
+  if (!b) return;
+  await emit(`agent:${b.user_id}`, "agent.brief", actor, { board_id: boardId, title: b.title, version });
+  for (const wake of [...(waiters.get(b.user_id) ?? [])]) wake();
+}
 
 export async function agentOf(userId: string): Promise<PersonalAgent | null> {
   const [a] = await sql`select p.name, p.connected_at, p.last_seen_at from personal_agents p
     join tokens t on t.id = p.token_id and t.revoked_at is null where p.user_id = ${userId}`;
-  return a ? { name: a.name, connected_at: iso(a.connected_at)!, last_seen_at: iso(a.last_seen_at) } : null;
+  return a ? { name: a.name, connected_at: iso(a.connected_at)!, last_seen_at: iso(a.last_seen_at), listening: isListening(userId) } : null;
 }
 
 // A new one-time link replaces any the user made before and has not used.
@@ -34,24 +84,36 @@ export async function livePairing(code: string) {
 
 // Uses the link once: the agent gets a token, and replaces the user's previous agent if there was one.
 export async function pair(code: string, name: string): Promise<{ token: string; userId: string } | null> {
+  const r = await pairTx(code, name);
+  if (!r) return null;
+  if (r.oldToken) (await import("./realtime")).disconnectToken(r.oldToken, "another agent was paired");
+  await emit(`user:${r.userId}`, "agent.paired", `agent:personal:${r.userId}`, { agent: await agentOf(r.userId) });
+  return { token: r.token, userId: r.userId };
+}
+
+async function pairTx(code: string, name: string): Promise<{ token: string; userId: string; oldToken: string | null } | null> {
   return sql.begin(async (tx) => {
     const [p] = await tx`update agent_pairings set used_at = now()
       where hash = ${hashToken(code)} and used_at is null and expires_at > now() returning user_id`;
     if (!p) return null;
     const userId = p.user_id as string;
+    const [old] = await tx`select token_id from personal_agents where user_id = ${userId}`;
     await tx`update tokens set revoked_at = now() where id in (select token_id from personal_agents where user_id = ${userId}) and revoked_at is null`;
     const raw = newToken("bwp"), h = hashToken(raw);
     await tx`insert into tokens (id, hash, kind, user_id, label) values (${idOf(h)}, ${h}, 'personal', ${userId}, ${`personal agent: ${name}`})`;
     await tx`insert into personal_agents (user_id, token_id, name) values (${userId}, ${idOf(h)}, ${name})
       on conflict (user_id) do update set token_id = excluded.token_id, name = excluded.name, connected_at = now(), last_seen_at = null`;
-    return { token: raw, userId };
+    return { token: raw, userId, oldToken: (old?.token_id as string | undefined) ?? null };
   });
 }
 
 export async function disconnect(userId: string) {
   await sql`update tokens set revoked_at = now() where id in (select token_id from personal_agents where user_id = ${userId}) and revoked_at is null`;
-  const r = await sql`delete from personal_agents where user_id = ${userId} returning user_id`;
-  return r.length > 0;
+  const r = await sql`delete from personal_agents where user_id = ${userId} returning token_id`;
+  if (!r.length) return false;
+  (await import("./realtime")).disconnectToken(r[0].token_id);
+  await emit(`user:${userId}`, "agent.unpaired", userId, {});
+  return true;
 }
 
 export async function seen(userId: string) {

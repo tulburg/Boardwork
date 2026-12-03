@@ -9,7 +9,8 @@ import { Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
 import { ApiError, type Me, getMe } from "./api";
 import { ConnectAgentPage } from "./pages/ConnectAgent";
-import { onNavigate } from "./nav";
+import { realtime } from "./realtime";
+import { navigate, onNavigate } from "./nav";
 import { Dashboard } from "./pages/Dashboard";
 import { BoardPage, type BoardTab } from "./pages/BoardPages";
 import { NewBoard } from "./pages/NewBoard";
@@ -32,12 +33,30 @@ function usePath(initial?: string) {
 }
 
 // undefined while loading, null when signed out.
-function useMe(): [Me | null | undefined, (m: Me) => void] {
+function useMe(): [Me | null | undefined, (f: (m: Me) => Me) => void, boolean, (v: boolean) => void] {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  // S-30: true from the moment an agent pairs on the pairing step until the user moves on.
+  const [justPaired, setJustPaired] = useState(false);
   useEffect(() => {
     getMe().then(setMe, (e) => setMe(e instanceof ApiError && e.status === 401 ? null : null));
   }, []);
-  return [me, setMe];
+  const id = me?.id;
+  // S-30: pairing, unpairing and whether the agent is listening arrive on the user's own room.
+  useEffect(() => {
+    if (!id) return;
+    const rt = realtime((e) => {
+      if (e.type === "agent.paired") setMe((m) => {
+        if (m && !m.agent) setJustPaired(true);
+        return m && { ...m, agent: e.data.agent };
+      });
+      if (e.type === "agent.unpaired") setMe((m) => m && { ...m, agent: null });
+      if (e.type === "agent.presence") setMe((m) => m && (m.agent ? { ...m, agent: { ...m.agent, listening: !!e.data.listening } } : m));
+    });
+    rt.join(`user:${id}`);
+    return () => rt.close();
+  }, [id]);
+  const update = (f: (m: Me) => Me) => setMe((m) => (m ? f(m) : m));
+  return [me, update, justPaired, setJustPaired];
 }
 
 // S-29: a signed-in user without a personal agent pairs one before the dashboard or a first brief.
@@ -45,7 +64,7 @@ export const needsAgent = (me: Me, path: string) => !me.agent && (path === "/" |
 
 export function App({ path: fixed }: { path?: string }) {
   const path = usePath(fixed);
-  const [me, setMe] = useMe();
+  const [me, setMe, justPaired, setJustPaired] = useMe();
   useDesktopNotifications(me);
   if (path === "/ui" || path === "/ui/") return <Reference />;
   const b = /^\/board\/([\w-]+)(?:\/(brief|settings))?\/?$/.exec(path);
@@ -68,9 +87,9 @@ export function App({ path: fixed }: { path?: string }) {
   const org = /^\/orgs\/([\w-]+)\/?$/.exec(path);
   if (org) return <OrgPage me={me} id={org[1]!} />;
   // S-29: pairing a personal agent is the step after sign-in, before the first brief.
-  const connect = <ConnectAgentPage me={me} onPaired={(agent) => setMe({ ...me, agent })} />;
+  const connect = <ConnectAgentPage me={me} onUnpaired={() => setMe((m) => ({ ...m, agent: null }))} onDone={() => { setJustPaired(false); navigate("/new"); }} />;
   if (path === "/connect-agent") return connect;
-  if (needsAgent(me, path)) return connect;
+  if (needsAgent(me, path) || (justPaired && (path === "/" || path === "/new"))) return connect;
   if (path === "/new") return <NewBoard me={me} />;
   if (path === "/settings/notifications") return <NotificationSettings me={me} />;
   return <Dashboard me={me} />;

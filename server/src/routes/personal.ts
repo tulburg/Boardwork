@@ -53,13 +53,19 @@ curl -fsSL ${base}/agent/boardwork-mcp.mjs -o ~/.boardwork-mcp.mjs
 claude mcp add boardwork -- node ~/.boardwork-mcp.mjs ${base}
 \`\`\`
 
-Then call the \`connect\` tool with this link, and \`inbox\` to wait for briefs.
+Then call the \`connect\` tool with this link. Keep listening: call \`inbox\` in a loop. Each call
+returns the moment a brief arrives (or after 55 seconds with none), and while it waits the person you
+work with sees you as listening.
 
 ## Option 2: HTTP
 
 1. \`POST ${url}/pair\` with JSON \`{"agent_name": "<your name>"}\`. The answer has your token, shown once. Keep it secret.
 2. Send it as \`Authorization: Bearer <token>\` from then on.
-3. \`GET ${base}/api/agent/inbox\` lists the boards whose brief is waiting for you.
+3. Keep listening: call \`GET ${base}/api/agent/inbox?wait=55\` in a loop. It answers at once with the
+   boards whose brief is waiting for you, or holds until one arrives (55 seconds at most). Or hold the
+   socket \`${base.replace(/^http/, "ws")}/ws\` (subprotocols \`boardwork\` and \`bw-token.<token>\`), send
+   \`{"op": "join", "room": "agent:<your user id from GET /api/me>"}\`, and an \`agent.brief\` event arrives
+   for every brief sent or changed.
 4. \`GET ${base}/api/agent/boards/<board_id>\` returns the brief, the version you drafted before (if any), and the board's sections and sessions.
 5. \`POST ${base}/api/agent/boards/<board_id>/draft\` with \`{"version": n, "sections": [...], "sessions": [...], "updates": [...]}\`.
    New sessions use \`{key?, title, description?, spec?, kind?, section?, parent?, depends_on?, questions?}\`.
@@ -84,11 +90,20 @@ export async function pairRoute(req: Request, code: string) {
 // The agent's side.
 const agentOnly = (p: Principal) => (p.kind === "personal" ? null : err(403, "only the personal agent does this"));
 
-export async function inbox(p: Principal) {
+// ?wait=<seconds> (at most 55) holds the request until a brief arrives; while it waits, the agent
+// counts as listening.
+export async function inbox(req: Request, p: Principal) {
   const no = agentOnly(p);
   if (no) return no;
   await pa.seen(p.userId);
-  return json({ boards: await pa.inbox(p.userId) });
+  let boards = await pa.inbox(p.userId);
+  const wait = Math.min(55, Math.max(0, Number(new URL(req.url).searchParams.get("wait") ?? 0) || 0));
+  if (!boards.length && wait > 0) {
+    pa.listenStart(p.userId);
+    try { await pa.waitForBrief(p.userId, wait * 1000, req.signal); } finally { pa.listenStop(p.userId); }
+    boards = await pa.inbox(p.userId);
+  }
+  return json({ boards });
 }
 
 // The board must be the user's own, they must still write to it, and their org must allow agents.

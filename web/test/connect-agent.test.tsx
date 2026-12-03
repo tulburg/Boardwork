@@ -6,6 +6,7 @@ import { ConnectAgentView } from "../src/pages/ConnectAgent";
 import { DraftingAgent } from "../src/pages/BoardPages";
 import { NewBoard } from "../src/pages/NewBoard";
 import { needsAgent } from "../src/App";
+import { Topbar } from "../src/pages/Topbar";
 
 const me: Me = { id: "u1", login: "tolu", name: "Tolu", avatar_url: null, agent: null };
 const agent: PersonalAgent = { name: "Claude Code", connected_at: "2026-12-03T20:00:00.000Z", last_seen_at: null };
@@ -27,10 +28,12 @@ test("a link shows the MCP setup and the line to paste, while waiting for the ag
   expect(h).toContain("Waiting for your agent");
 });
 
-test("once paired, the next step is the first brief, and the agent can be replaced or unpaired", () => {
+test("once paired, the step turns into Agent connected, and the agent can be replaced or unpaired", () => {
   const h = view({ agent });
-  expect(h).toContain("Claude Code is your agent");
-  expect(h).toContain("It has not checked for briefs yet.");
+  expect(h).toContain("Agent connected");
+  expect(h).toContain("Claude Code");
+  expect(h).toContain("Not listening right now");
+  expect(view({ agent: { ...agent, listening: true } })).toContain("Listening for your briefs");
   expect(h).toContain("Write a brief");
   expect(h).toContain("Connect a different agent");
   expect(h).toContain("Unpair");
@@ -38,8 +41,13 @@ test("once paired, the next step is the first brief, and the agent can be replac
 
 test("the new board page and the board home name the paired agent", () => {
   expect(renderToString(<NewBoard me={{ ...me, agent }} />)).toContain("The brief goes to Claude Code, your agent");
-  expect(renderToString(<DraftingAgent boardId="b1" state="waiting" agent={agent} />)).toContain("The brief went to Claude Code, your agent.");
-  expect(renderToString(<DraftingAgent boardId="b1" state="drafting" agent={agent} />)).toContain("Claude Code is drafting");
+  expect(renderToString(<DraftingAgent boardId="b1" state="waiting" agent={agent} />)).toContain("The brief is waiting for Claude Code. It is not listening right now");
+  const live = renderToString(<DraftingAgent boardId="b1" state="waiting" agent={{ ...agent, listening: true }} />);
+  expect(live).toContain("Claude Code has the brief and is starting");
+  expect(live).toContain("working-dots");
+  const drafting = renderToString(<DraftingAgent boardId="b1" state="drafting" agent={agent} />);
+  expect(drafting).toContain("Claude Code is drafting this board");
+  expect(drafting).toContain("working-dots");
   // Without a paired agent (or on someone else's board) the one-board token is still there.
   expect(renderToString(<DraftingAgent boardId="b1" state="waiting" />)).toContain("Connect a drafting agent");
 });
@@ -51,4 +59,11 @@ test("a user signed in without a paired agent lands on the pairing step", () => 
   expect(needsAgent(me, "/share/bwl_x")).toBe(false);
   expect(needsAgent(me, "/board/b1")).toBe(false);
   expect(needsAgent({ ...me, agent }, "/new")).toBe(false);
+});
+
+test("the agent's avatar sits beside the user's in the top bar, with a dot while it listens", () => {
+  expect(renderToString(<Topbar me={me} />)).not.toContain("agent-avatar");
+  const h = renderToString(<Topbar me={{ ...me, agent: { ...agent, listening: true } }} />);
+  expect(h).toContain('class="agent-avatar" data-listening="true"');
+  expect(h).toContain("Claude Code, listening");
 });

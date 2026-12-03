@@ -7,12 +7,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { sql } from "../src/db";
-import { api, tlsServer, user } from "../../test/helpers";
+import { api, connect, tlsServer, user } from "../../test/helpers";
 
-let srv: Awaited<ReturnType<typeof tlsServer>>, base: string;
+let srv: Awaited<ReturnType<typeof tlsServer>>, base: string, ws: string;
 beforeAll(async () => {
+  process.env.BOARDWORK_LISTEN_GRACE_MS = "100";
   srv = await tlsServer();
   base = `https://localhost:${srv.port}`;
+  ws = `wss://localhost:${srv.port}/ws`;
 });
 afterAll(() => { srv.stop(true); });
 
@@ -156,7 +158,7 @@ describe("the Boardwork MCP server as a personal agent", () => {
       const code = link.split("/connect/")[1];
       const c = await tool("connect", { link: `${base}/connect/${code}`, agent_name: "Test agent" });
       expect(c.text).toContain("personal agent (Test agent)");
-      expect((await tool("inbox", { wait_seconds: 0 })).text).toContain("No briefs waiting");
+      expect((await tool("inbox", { wait_seconds: 0 })).text).toContain("No briefs yet");
       const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Notes app" } })).data.board.id;
       expect((await tool("inbox")).text).toContain(`board ${b}): brief version 1, not drafted yet`);
       expect(JSON.parse((await tool("read_brief", { board_id: b })).text).brief.markdown).toBe("# Notes app");
@@ -168,4 +170,76 @@ describe("the Boardwork MCP server as a personal agent", () => {
       child.kill();
     }
   }, 15_000);
+});
+
+// S-30: pairing, presence and briefs reach the user and the agent at once.
+describe("realtime", () => {
+  const event = (type: string) => (m: any) => m.op === "event" && m.type === type;
+
+  test("pairing and unpairing reach the user's open pages at once", async () => {
+    const u = await user();
+    const page = await connect(ws, u.token);
+    try {
+      page.send({ op: "join", room: `user:${u.id}` });
+      await page.next((m) => m.op === "joined");
+      const link = await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
+      await api(base, `/connect/${codeOf(link.data.url)}/pair`, { method: "POST", body: { agent_name: "Codex" } });
+      const paired = await page.next(event("agent.paired"));
+      expect(paired.data.agent).toMatchObject({ name: "Codex", listening: false });
+      await api(base, "/api/agent", { method: "DELETE", token: u.token });
+      await page.next(event("agent.unpaired"));
+    } finally { page.close(); }
+  });
+
+  test("only the agent joins its room; holding it means listening, and a brief arrives there", async () => {
+    const { u, agent } = await paired("Codex");
+    const page = await connect(ws, u.token), sock = await connect(ws, agent);
+    try {
+      page.send({ op: "join", room: `user:${u.id}` });
+      await page.next((m) => m.op === "joined");
+      page.send({ op: "join", room: `agent:${u.id}` });
+      expect((await page.next((m) => m.op === "error")).error).toBe("no access");
+      const other = await paired();
+      sock.send({ op: "join", room: `agent:${other.u.id}` });
+      expect((await sock.next((m) => m.op === "error")).error).toBe("no access");
+
+      sock.send({ op: "join", room: `agent:${u.id}` });
+      await sock.next((m) => m.op === "joined");
+      expect((await page.next(event("agent.presence"))).data.listening).toBe(true);
+      expect((await api(base, "/api/agent", { token: u.token })).data.agent.listening).toBe(true);
+
+      const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Live" } })).data.board.id;
+      expect((await sock.next(event("agent.brief"))).data).toMatchObject({ board_id: b, version: 1, title: "Live" });
+      await api(base, `/api/boards/${b}/brief`, { method: "PUT", token: u.token, body: { markdown: "# Live\n\nMore." } });
+      expect((await sock.next(event("agent.brief"))).data.version).toBe(2);
+
+      sock.close();
+      expect((await page.next(event("agent.presence"), 2000)).data.listening).toBe(false);
+    } finally { page.close(); sock.close(); }
+  });
+
+  test("a waiting inbox request returns the moment a brief is sent, and counts as listening", async () => {
+    const { u, agent } = await paired();
+    const start = Date.now();
+    const waiting = api(base, "/api/agent/inbox?wait=10", { token: agent });
+    await Bun.sleep(150);
+    expect((await api(base, "/api/agent", { token: u.token })).data.agent.listening).toBe(true);
+    const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Now" } })).data.board.id;
+    const r = await waiting;
+    expect(r.data.boards.map((x: any) => x.board_id)).toEqual([b]);
+    expect(Date.now() - start).toBeLessThan(2000);
+    // With a brief waiting, the inbox answers at once.
+    const t = Date.now();
+    expect((await api(base, "/api/agent/inbox?wait=10", { token: agent })).data.boards).toHaveLength(1);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+
+  test("pairing a new agent closes the old agent's socket", async () => {
+    const { u, agent } = await paired("Old");
+    const sock = await connect(ws, agent);
+    const closed = new Promise<number>((r) => sock.ws.addEventListener("close", (e: any) => r(e.code)));
+    const link = await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
+    await api(base, `/connect/${codeOf(link.data.url)}/pair`, { method: "POST", body: { agent_name: "New" } });
+    expect(await closed).toBe(4003);
+  });
 });

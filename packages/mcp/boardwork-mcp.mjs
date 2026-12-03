@@ -96,17 +96,15 @@ const TOOLS = [
   },
   {
     name: "inbox",
-    description: "The boards whose latest brief you have not drafted yet. Waits up to wait_seconds (default 60) for one to arrive.",
+    description: "Listen for briefs. Returns the boards whose latest brief you have not drafted, at once if there are any; otherwise Boardwork holds the request open and answers the moment the person you work with sends or edits a brief (up to wait_seconds, default 55). While you wait, they see you as listening. Call it again in a loop to keep listening.",
     inputSchema: { type: "object", properties: { wait_seconds: { type: "number" } } },
     async run({ wait_seconds } = {}) {
-      const until = Date.now() + (wait_seconds === undefined ? WAIT_MS : Math.max(0, Number(wait_seconds)) * 1000);
+      const until = Date.now() + (wait_seconds === undefined ? 55_000 : Math.max(0, Number(wait_seconds)) * 1000);
       for (;;) {
-        const r = await asPersonal("/api/agent/inbox");
-        if (r.boards.length || Date.now() >= until) {
-          if (!r.boards.length) return "No briefs waiting. Call inbox again to keep waiting.";
-          return r.boards.map((b) => `- ${b.title} (board ${b.board_id}): brief version ${b.version}${b.drafted_version ? `, you drafted version ${b.drafted_version}` : ", not drafted yet"}`).join("\n");
-        }
-        await sleep(POLL_MS);
+        const w = Math.min(55, Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+        const r = await asPersonal(`/api/agent/inbox?wait=${w}`);
+        if (r.boards.length) return r.boards.map((b) => `- ${b.title} (board ${b.board_id}): brief version ${b.version}${b.drafted_version ? `, you drafted version ${b.drafted_version}` : ", not drafted yet"}`).join("\n");
+        if (Date.now() >= until) return "No briefs yet. Call inbox again to keep listening.";
       }
     },
   },

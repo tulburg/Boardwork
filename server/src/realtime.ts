@@ -1,5 +1,6 @@
 // The secure socket layer (S-2). Clients connect to /ws over TLS with a token, join board and
 // session rooms they have access to, replay what they missed, and see who else is there.
+import { listenStart, listenStop } from "./personal";
 import { sql } from "./db";
 import type { Server, ServerWebSocket } from "bun";
 import { canCommunicate, COMPLETED, isCompleted } from "./privacy";
@@ -51,7 +52,7 @@ export async function upgrade(req: Request, server: Server<Conn>, allowInsecure:
   return ok ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
 }
 
-const who = (p: Principal) => (p.kind === "agent" ? { kind: "agent", id: `agent:${p.sessionId}:${p.userId}` } : p.kind === "drafter" ? { kind: "agent", id: `agent:draft:${p.userId}` } : { kind: "user", id: p.userId });
+const who = (p: Principal) => (p.kind === "personal" ? { kind: "agent", id: `agent:personal:${p.userId}` } : p.kind === "agent" ? { kind: "agent", id: `agent:${p.sessionId}:${p.userId}` } : p.kind === "drafter" ? { kind: "agent", id: `agent:draft:${p.userId}` } : { kind: "user", id: p.userId });
 const send = (ws: ServerWebSocket<Conn>, msg: object): void => { ws.send(JSON.stringify(msg)); };
 
 function presenceOf(room: string) {
@@ -66,6 +67,18 @@ function announce(server: Server<Conn>, room: string) {
 // Every open socket, so a user's live connections (and their agents', which act as them) can be
 // ended when they are suspended or blocked (S-23).
 const sockets = new Set<ServerWebSocket<Conn>>();
+// S-30: ends the sockets of one token, such as a personal agent that was unpaired or replaced.
+export function disconnectToken(tokenId: string, reason = "this agent was unpaired"): number {
+  let n = 0;
+  for (const ws of sockets) {
+    const p = ws.data.p;
+    if (!("tokenId" in p) || p.tokenId !== tokenId) continue;
+    try { ws.close(4003, reason); } catch {}
+    n++;
+  }
+  return n;
+}
+
 export function disconnect(userId: string, reason = "your access changed"): number {
   let n = 0;
   for (const ws of sockets) {
@@ -94,6 +107,8 @@ export function handlers(getServer: () => Server<Conn>) {
         if (!presence.has(room)) presence.set(room, new Map());
         presence.get(room)!.set(ws.data.id, who(p));
         send(ws, { op: "joined", room });
+        // S-30: a personal agent holding its own room is listening for briefs.
+        if (room.startsWith("agent:")) listenStart(p.userId);
         announce(getServer(), room);
       } else if (msg.op === "leave") {
         leave(getServer(), ws, String(msg.room ?? ""));
@@ -127,6 +142,7 @@ export function handlers(getServer: () => Server<Conn>) {
 
 function leave(server: Server<Conn>, ws: ServerWebSocket<Conn>, room: string) {
   if (!ws.data.rooms.delete(room)) return;
+  if (room.startsWith("agent:")) listenStop(ws.data.p.userId);
   try { ws.unsubscribe(room); } catch {}
   presence.get(room)?.delete(ws.data.id);
   announce(server, room);

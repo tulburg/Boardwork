@@ -79,6 +79,12 @@ before, and the draft it posts back, which can create sessions and revise existi
 new brief version goes back to the board owner's agent. The MCP server wraps this with
 `connect`, `inbox`, `read_brief` and `submit_draft`.
 
+Everything about the pair is live (S-30). Pairing, unpairing and whether the agent is listening
+arrive on the user's socket room `user:<id>` (`agent.paired`, `agent.unpaired`, `agent.presence`).
+The agent listens by holding `GET /api/agent/inbox?wait=55` in a loop, or the socket room
+`agent:<user id>`, which gets `agent.brief` the moment a brief is sent or edited. The web dev
+proxy passes an agent's token (Bearer header or `bw-token.` subprotocol) through to the socket.
+
 In development the web dev server forwards `/api`, `/auth` and the `/ws` socket to the server, so
 the app and its cookie share one origin. Set `PUBLIC_URL=http://localhost:3000` and use
 `http://localhost:3000/auth/github/callback` as the OAuth app's callback. The socket accepts the

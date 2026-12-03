@@ -369,3 +369,20 @@
 .steps li[data-done="true"]::before { content: "\2713"; background: var(--text); border-color: var(--text); color: var(--card); }
 .steps li[aria-current="step"] { color: var(--text); font-weight: var(--weight-strong); }
 .steps li[aria-current="step"]::before { border-color: var(--text); }
+
+/* S-30: the user's agent beside their avatar, and the agent at work on a board. */
+.app-top .pair { display: inline-flex; align-items: center; gap: var(--space-1); }
+.app-top .pair a { display: inline-flex; text-decoration: none; }
+.agent-avatar { position: relative; display: inline-flex; }
+.agent-avatar .dot { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 2px var(--canvas); }
+.agent-avatar[data-listening="true"] .dot { background: var(--green, #3fb950); }
+.agent-card { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md, 8px); }
+.agent-card .who { display: flex; flex-direction: column; gap: 2px; font-weight: var(--weight-strong); }
+.agent-card .who .note { font-weight: normal; }
+.agent-working { display: flex; align-items: center; gap: var(--space-2); }
+.working-dots { display: inline-flex; gap: 3px; }
+.working-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--text-2); animation: working 1.2s ease-in-out infinite; }
+.working-dots i:nth-child(2) { animation-delay: 0.2s; }
+.working-dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes working { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .working-dots i { animation: none; opacity: 0.6; } }
