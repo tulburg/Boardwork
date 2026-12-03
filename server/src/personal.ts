@@ -53,12 +53,31 @@ export function waitForBrief(userId: string, ms: number, signal?: AbortSignal): 
   });
 }
 
+const wake = (userId: string) => { for (const w of [...(waiters.get(userId) ?? [])]) w(); };
+
 // A brief was sent or changed: tell the board owner's agent at once.
 export async function briefSent(boardId: string, version: number, actor: string) {
   const [b] = await sql`select b.title, m.user_id from boards b join board_members m on m.board_id = b.id and m.role = 'owner' where b.id = ${boardId}`;
   if (!b) return;
   await emit(`agent:${b.user_id}`, "agent.brief", actor, { board_id: boardId, title: b.title, version });
-  for (const wake of [...(waiters.get(b.user_id) ?? [])]) wake();
+  wake(b.user_id);
+}
+
+// S-31: a session was built by the user (or claimed by their agent): their agent builds it.
+export async function sessionAssigned(userId: string, sessionId: string, actor: string) {
+  const [s] = await sql`select title, board_id from sessions where id = ${sessionId}`;
+  await emit(`agent:${userId}`, "agent.session", actor, { session_id: sessionId, board_id: s.board_id, title: s.title });
+  wake(userId);
+}
+
+// S-31: someone wrote on a drafted session, or answered its question: the drafting agent (the
+// board owner's) hears it.
+export async function draftNews(sessionId: string, actor: string) {
+  const [s] = await sql`select s.title, s.board_id, s.state, m.user_id from sessions s join board_members m on m.board_id = s.board_id and m.role = 'owner'
+    where s.id = ${sessionId}`;
+  if (!s || s.state !== "pending") return;
+  await emit(`agent:${s.user_id}`, "agent.conversation", actor, { session_id: sessionId, board_id: s.board_id, title: s.title });
+  wake(s.user_id);
 }
 
 export async function agentOf(userId: string): Promise<PersonalAgent | null> {
@@ -127,4 +146,33 @@ export async function inbox(userId: string) {
     join lateral (select max(version)::int as version from board_briefs where board_id = b.id) v on true
     where v.version > coalesce(b.drafted_version, 0) order by b.updated_at`;
   return rows.map((r: any) => ({ board_id: r.id, title: r.title, version: r.version, drafted_version: r.drafted_version ?? null, draft_state: r.draft_state }));
+}
+
+// S-31: sessions the user built (or the agent claimed) that no agent holds a token for yet.
+export async function builds(userId: string) {
+  return sql`select s.id as session_id, s.title, s.board_id, s.state from sessions s
+    where s.assignee_id = ${userId} and s.state in ('queued', 'active', 'blocked')
+      and not exists (select 1 from tokens t where t.kind = 'agent' and t.session_id = s.id and t.user_id = ${userId} and t.revoked_at is null)
+    order by s.approved_at nulls last, s.created_at`;
+}
+
+// S-31: drafted sessions on the user's boards where people wrote or answered since the agent last did.
+export async function conversations(userId: string) {
+  return sql`select s.id as session_id, s.title, s.board_id from sessions s
+    join board_members m on m.board_id = s.board_id and m.user_id = ${userId} and m.role = 'owner' and m.status = 'active'
+    cross join lateral (select coalesce(max(e.created_at), 'epoch') as at from timeline_entries e where e.session_id = s.id and e.by_agent) a
+    where s.state = 'pending' and (
+      exists (select 1 from timeline_entries e where e.session_id = s.id and not e.by_agent and e.kind in ('message', 'reply') and e.created_at > a.at)
+      or exists (select 1 from session_questions q where q.session_id = s.id and q.answered_at > a.at))
+    order by s.created_at`;
+}
+
+// S-31: ready sessions on auto boards the agent may claim, while it is under each board's limit.
+export async function claimable(userId: string) {
+  return sql`select s.id as session_id, s.title, s.board_id from sessions s
+    join boards b on b.id = s.board_id and b.build_mode = 'auto'
+    join board_members m on m.board_id = s.board_id and m.user_id = ${userId} and m.status = 'active' and m.role in ('owner', 'member')
+    where s.state = 'pending' and s.stage = 'ready' and s.assignee_id is null
+      and (select count(*) from sessions h where h.board_id = s.board_id and h.assignee_id = ${userId} and h.state in ('queued', 'active', 'blocked')) < b.agent_limit
+    order by s.created_at limit 20`;
 }

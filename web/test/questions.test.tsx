@@ -1,8 +1,10 @@
 // S-17: answering questions on the timeline, and blocked sessions on the board.
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import type { BoardSession, TimelineEntry } from "../src/api";
-import { SessionList } from "../src/pages/BoardPages";
+import type { BoardSession, BoardSummary, TimelineEntry } from "../src/api";
+
+const board: BoardSummary = { id: "b1", title: "B", role: "owner", mode: "build", build_mode: "approval", visibility: "private", draft_state: "none", blocked: 0, sessions: 2, updated_at: "", members: [] };
+import { BoardCanvas } from "../src/pages/Board";
 import { canAnswer, Entry, merge } from "../src/pages/Timeline";
 
 const agent = { id: "u1", login: "tolu", name: "Tolu", avatar_url: null, agent: true };
@@ -35,16 +37,16 @@ test("an answered question replaces its open copy live", () => {
   expect(list[0]!.data.answer).toBe("Both");
 });
 
-test("blocked sessions come first on the board, with their open questions", () => {
+test("a blocked session needs you first on the board, with its question", () => {
   const sessions: BoardSession[] = [
-    { id: "s1", title: "Sign-in", state: "blocked", kind: "code", author: "tolu", open_questions: 2 },
-    { id: "s2", title: "Dashboard", state: "active", kind: "code", author: "ada", open_questions: 0 },
+    { id: "s1", title: "Sign-in", state: "blocked", kind: "code", author: "tolu", author_id: "u1", open_questions: 2, question: { text: "GitHub only?", target: "author" } },
+    { id: "s2", title: "Dashboard", state: "active", kind: "code", author: "ada", author_id: "u2", open_questions: 0 },
   ];
-  const html = renderToString(<SessionList sessions={sessions} />);
-  expect(html).toContain("Blocked (1)");
-  expect(html.indexOf("Sign-in")).toBeLessThan(html.indexOf("Dashboard"));
-  expect(html).toContain('<li class="blocked" data-session="s1">');
-  expect(html).toContain("2 open questions");
+  const html = renderToString(<BoardCanvas board={board} sessions={sessions} sections={[]} meId="u1" view="yours" />);
+  expect(html.indexOf('data-row="needs"')).toBeLessThan(html.indexOf('data-row="running"'));
+  expect(html).toContain("Question for you");
+  expect(html).toContain("GitHub only?");
+  expect(html).toContain("Blocked on 2 questions");
   expect(html).toContain('href="/session/s1"');
-  expect(renderToString(<SessionList sessions={[sessions[1]!]} />)).not.toContain("Blocked");
+  expect(renderToString(<BoardCanvas board={board} sessions={[sessions[1]!]} sections={[]} meId="u1" view="yours" />)).not.toContain('data-row="needs"');
 });

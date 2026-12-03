@@ -1,12 +1,13 @@
 // S-22: sections, relationships on the board home, the drafting agent and splits.
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import type { BoardSession, SessionSummary, TimelineEntry } from "../src/api";
-import { DraftingAgent, SessionList } from "../src/pages/BoardPages";
+import type { BoardSession, BoardSummary, SessionSummary, TimelineEntry } from "../src/api";
+import { BoardCanvas } from "../src/pages/Board";
+import { DraftingAgent, SectionsPanel } from "../src/pages/BoardPages";
 import { DetailsView } from "../src/pages/SessionDetails";
 import { Entry } from "../src/pages/Timeline";
 
-const s = (id: string, title: string, f: Partial<BoardSession> = {}): BoardSession => ({ id, title, state: "pending", kind: "code", author: "tolu", open_questions: 0, ...f });
+const s = (id: string, title: string, f: Partial<BoardSession> = {}): BoardSession => ({ id, title, state: "pending", kind: "code", author: "tolu", author_id: "me", open_questions: 0, ...f });
 const sections = [{ id: "a", title: "Accounts", position: 0 }, { id: "b", title: "Shop", position: 1 }];
 const sessions = [
   s("s1", "Sign-in", { section_id: "a" }),
@@ -16,27 +17,29 @@ const sessions = [
   s("s5", "Loose end"),
 ];
 
-test("the board home groups sessions by section, children under their parent", () => {
-  const html = renderToString(<SessionList sessions={sessions} sections={sections} />);
-  expect(html.indexOf("Accounts")).toBeLessThan(html.indexOf("Shop"));
-  expect(html).toContain("Blocked (1)");
+const board: BoardSummary = { id: "b1", title: "B", role: "owner", mode: "design", build_mode: "approval", visibility: "private", draft_state: "drafted", blocked: 0, sessions: 5, updated_at: "", members: [] };
+const canvas = (o: Partial<Parameters<typeof BoardCanvas>[0]> = {}) => renderToString(<BoardCanvas board={board} sessions={sessions} sections={sections} meId="me" view="yours" {...o} />);
+
+test("drafted sessions sit in the Drafting row with their section tags, children after their parent", () => {
+  const html = canvas();
+  expect(html).toContain('data-row="drafting"');
   expect(html.indexOf('data-session="s1"')).toBeLessThan(html.indexOf('data-session="s2"'));
-  expect(html).toContain('class="child" data-session="s2" data-depth="1"');
-  expect(html).toContain("Not in a section");
-  expect(html).not.toContain("Rename");
+  expect(html).toContain("Accounts");
+  expect(html).toContain("Shop");
 });
 
-test("dependencies are drawn as what a session comes after", () => {
-  expect(renderToString(<SessionList sessions={sessions} sections={sections} />)).toContain("After Schema, Sign-in");
+test("links show what a session is a sub-session of, waits on and unblocks", () => {
+  const html = canvas();
+  expect(html).toContain('data-link="Sub-session of"');
+  expect(html).toContain('data-link="Waits on"');
+  expect(html).toContain('data-link="Unblocks"');
 });
 
-test("writers rename sections", () => {
-  expect(renderToString(<SessionList sessions={sessions} sections={sections} onRename={() => {}} />)).toContain(">Rename</button>");
-});
-
-test("without sections the list reads as before", () => {
-  const html = renderToString(<SessionList sessions={[s("x", "Solo")]} />);
-  expect(html).toContain(">Sessions</h2>");
+test("writers rename and add sections in the Sections modal", () => {
+  const h = renderToString(<SectionsPanel sections={sections} onRename={() => {}} onAdd={async () => {}} />);
+  expect(h).toContain('aria-label="Rename Accounts"');
+  expect(h).toContain(">Add section</button>");
+  expect(renderToString(<SectionsPanel sections={sections} />)).not.toContain("Add section");
 });
 
 test("a waiting board offers to connect a drafting agent; a drafted one does not", () => {

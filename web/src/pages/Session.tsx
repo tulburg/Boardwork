@@ -11,7 +11,7 @@ import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersio
 import { appLink, inDesktop } from "../desktop";
 import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
-import { DetailsTab, doApprove, doMove, StateControls } from "./SessionDetails";
+import { DetailsTab, doBuild, doMove, StateControls } from "./SessionDetails";
 import { messageOff, PrivacyBadge, SessionSharing } from "./SessionSharing";
 import { TimelineTab } from "./Timeline";
 import { Topbar } from "./Topbar";
@@ -204,7 +204,7 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
         chat={<ChatToggle unread={chat.chat?.unread ?? 0} latest={chat.latest} open={chat.open} onClick={() => chat.setOpen(!chat.open)} />}
         controls={<StateControls session={session} me={me}
           onMove={(to) => doMove(id, to).then(refresh, (e) => setError(e.message))}
-          onApprove={(on) => doApprove(id, on).then(setSession, (e) => setError(e.message))} />}
+          onBuild={() => doBuild(id).then(setSession, (e) => setError(e.message))} />}
         onWatch={(on) => {
         setSession((s) => (s ? { ...s, watching: on } : s));
         watchSession(id, on).then((r) => setSession((s) => (s ? { ...s, watching: r.watching, watchers: r.watchers } : s)), (e) => setError(e.message));

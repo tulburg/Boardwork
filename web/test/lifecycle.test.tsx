@@ -10,7 +10,7 @@ const base: SessionSummary = { id: "s1", title: "Sign-in", description: "Users n
 const noop = () => {};
 
 test("each state offers only the moves the lifecycle allows", () => {
-  const html = renderToString(<StateControls session={{ ...base, state: "active", moves: ["blocked", "completed"] }} me={me} onMove={noop} onApprove={noop} />);
+  const html = renderToString(<StateControls session={{ ...base, state: "active", moves: ["blocked", "completed"] }} me={me} onMove={noop} onBuild={noop} />);
   expect(html).toContain('data-move="blocked"');
   expect(html).toContain(">Complete</button>");
   expect(html).not.toContain('data-move="queued"');
@@ -21,15 +21,14 @@ test("each state offers only the moves the lifecycle allows", () => {
 });
 
 test("readers get no state controls", () => {
-  const html = renderToString(<StateControls session={{ ...base, access: "read", moves: [] }} me={me} onMove={noop} onApprove={noop} />);
+  const html = renderToString(<StateControls session={{ ...base, access: "read", moves: [] }} me={me} onMove={noop} onBuild={noop} />);
   expect(html).not.toContain("<button");
 });
 
-test("approval boards offer Approve on a pending session, and show who approved", () => {
-  expect(renderToString(<StateControls session={base} me={me} onMove={noop} onApprove={noop} />)).toContain("Approve for my agent");
-  expect(renderToString(<StateControls session={{ ...base, approved_by: "u1" }} me={me} onMove={noop} onApprove={noop} />)).toContain("Approved for your agent");
-  expect(renderToString(<StateControls session={{ ...base, assignee_id: "u9" }} me={me} onMove={noop} onApprove={noop} />)).not.toContain("Approve");
-  expect(renderToString(<StateControls session={{ ...base, build_mode: "auto" }} me={me} onMove={noop} onApprove={noop} />)).not.toContain("Approve");
+test("a drafted session offers Build once nothing is open, and not once it has an owner (S-31)", () => {
+  expect(renderToString(<StateControls session={{ ...base, stage: "review", acceptance: ["x"], open_questions: 0 }} me={me} onMove={noop} onBuild={noop} />)).toMatch(/<button[^>]*>Build<\/button>/);
+  expect(renderToString(<StateControls session={{ ...base, stage: "review", open_questions: 2 }} me={me} onMove={noop} onBuild={noop} />)).toContain("Build (2 open questions)");
+  expect(renderToString(<StateControls session={{ ...base, assignee_id: "u9" }} me={me} onMove={noop} onBuild={noop} />)).not.toContain("Build");
 });
 
 const members: Member[] = [{ id: "u1", login: "tolu", name: null, avatar_url: null, role: "owner" }, { id: "u2", login: "ada", name: null, avatar_url: null, role: "member" }, { id: "u3", login: "eve", name: null, avatar_url: null, role: "watcher" }];

@@ -17,13 +17,13 @@ test("a new board is written in the brief composer with a build setting, private
 test("the build setting choice marks the chosen mode", () => {
   const html = renderToString(<BuildModeChoice value="auto" />);
   expect(html).toContain('aria-checked="true" data-mode="auto"');
-  expect(html).toContain("without approval");
+  expect(html).toContain("claim them a few at a time");
 });
 
 test("settings show the stored build setting and privacy", () => {
   const auto = renderToString(<SettingsView settings={{ build_mode: "auto", visibility: "private", draft_state: "waiting" }} canChange />);
   expect(auto).toContain('data-build-mode="auto"');
-  expect(auto).toContain("Auto build: Agents may pick up drafted sessions without approval.");
+  expect(auto).toContain("Auto build: Complete sessions are ready, and agents claim them a few at a time.");
   expect(auto).toContain('data-visibility="private"');
   expect(auto).toContain("waiting for an agent");
   const member = renderToString(<SettingsView settings={{ build_mode: "approval", visibility: "private", draft_state: "none" }} canChange={false} />);

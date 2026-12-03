@@ -85,6 +85,15 @@ The agent listens by holding `GET /api/agent/inbox?wait=55` in a loop, or the so
 `agent:<user id>`, which gets `agent.brief` the moment a brief is sent or edited. The web dev
 proxy passes an agent's token (Bearer header or `bw-token.` subprotocol) through to the socket.
 
+Design, review and build are stages of each session, not modes of the board (S-31, D-19, D-20). A
+drafted session carries its acceptance checks, its steps, and the tools and permissions its build
+needs; the agent asks for `review` or `ready` and the server refuses either until the session is
+complete. Open questions and unavailable requirements keep it in review. Drafted sessions are
+unowned until someone clicks Build (`POST /api/sessions/<id>/build`), which queues it for their
+agent; on auto boards agents claim ready sessions (`POST /api/agent/sessions/<id>/claim`) up to the
+board's agent limit. The inbox also brings the agent conversations on drafted sessions and the
+sessions it was given to build (`POST /api/agent/sessions/<id>/start` returns a session token).
+
 In development the web dev server forwards `/api`, `/auth` and the `/ws` socket to the server, so
 the app and its cookie share one origin. Set `PUBLIC_URL=http://localhost:3000` and use
 `http://localhost:3000/auth/github/callback` as the OAuth app's callback. The socket accepts the

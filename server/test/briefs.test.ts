@@ -64,7 +64,7 @@ describe("board from a brief", () => {
     const r = await api(base, "/api/boards", { method: "POST", token: me.token, body: { brief: "Next release", build_mode: "auto" } });
     const id = r.data.board.id;
     expect(r.data.board.build_mode).toBe("auto");
-    expect((await api(base, `/api/boards/${id}/settings`, { token: me.token })).data.settings).toEqual({ build_mode: "auto", visibility: "private", draft_state: "waiting", session_privacy: null, system_session_privacy: "unrestricted" });
+    expect((await api(base, `/api/boards/${id}/settings`, { token: me.token })).data.settings).toEqual({ build_mode: "auto", visibility: "private", draft_state: "waiting", session_privacy: null, agent_limit: 2, system_session_privacy: "unrestricted" });
     expect((await api(base, "/api/boards", { method: "POST", token: me.token, body: { brief: "x" } })).data.board.build_mode).toBe("approval");
     await member(id, m.id, "member");
     expect((await api(base, `/api/boards/${id}/settings`, { method: "PATCH", token: m.token, body: { build_mode: "approval" } })).status).toBe(403);

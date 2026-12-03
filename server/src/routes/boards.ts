@@ -2,7 +2,6 @@ import { boardAccess } from "../access";
 import { boardsFor, createBoard, titleFromBrief } from "../boards";
 import { briefOf, checkAttachments, handOff, saveBrief, versionsOf } from "../briefs";
 import { config } from "../config";
-import { autoQueue } from "../lifecycle";
 import { can, orgRole } from "../orgs";
 import { areaRefusal, rulebookOf } from "../rulebook";
 import { sql } from "../db";
@@ -81,7 +80,7 @@ export async function editBrief(req: Request, id: string, p: Principal) {
 
 export async function settings(id: string, p: Principal) {
   if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
-  const [s] = await sql`select build_mode, visibility, draft_state, session_privacy from boards where id = ${id}`;
+  const [s] = await sql`select build_mode, visibility, draft_state, session_privacy, agent_limit from boards where id = ${id}`;
   return json({ settings: { ...s, system_session_privacy: config.sessionPrivacy } });
 }
 
@@ -89,17 +88,29 @@ export async function changeSettings(req: Request, id: string, p: Principal) {
   if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
   const [owner] = await sql`select 1 from board_members where board_id = ${id} and user_id = ${p.userId} and role = 'owner'`;
   if (!owner || p.kind !== "user") return err(403, "only the board's owner changes its settings");
-  const b = await body<{ build_mode?: Mode; session_privacy?: "unrestricted" | "restricted" | null }>(req);
-  if (b.build_mode === undefined && b.session_privacy === undefined) return err(400, "change build_mode or session_privacy");
+  const b = await body<{ build_mode?: Mode; session_privacy?: "unrestricted" | "restricted" | null; agent_limit?: number }>(req);
+  if (b.build_mode === undefined && b.session_privacy === undefined && b.agent_limit === undefined) return err(400, "change build_mode, session_privacy or agent_limit");
+  if (b.agent_limit !== undefined && (!Number.isInteger(b.agent_limit) || b.agent_limit < 1 || b.agent_limit > 50)) return err(400, "agent_limit must be a whole number from 1 to 50");
   if (b.build_mode !== undefined && !MODES.includes(b.build_mode)) return err(400, "build_mode must be approval or auto");
   if (b.session_privacy !== undefined && b.session_privacy !== null && !["unrestricted", "restricted"].includes(b.session_privacy)) return err(400, "session_privacy must be unrestricted, restricted or null (the system rule)");
-  const [cur] = await sql`select build_mode, session_privacy from boards where id = ${id}`;
+  const [cur] = await sql`select build_mode, session_privacy, agent_limit from boards where id = ${id}`;
+  const agent_limit = b.agent_limit ?? cur.agent_limit;
   const build_mode = b.build_mode ?? cur.build_mode;
   const session_privacy = b.session_privacy === undefined ? cur.session_privacy : b.session_privacy;
-  const [s] = await sql`update boards set build_mode = ${build_mode}, session_privacy = ${session_privacy}, updated_at = now() where id = ${id}
-                        returning build_mode, visibility, draft_state, session_privacy`;
-  await emit(`board:${id}`, "board.settings", p.userId, { build_mode, session_privacy });
-  if (build_mode === "auto") await autoQueue(id);
+  const [s] = await sql`update boards set build_mode = ${build_mode}, session_privacy = ${session_privacy}, agent_limit = ${agent_limit}, updated_at = now() where id = ${id}
+                        returning build_mode, visibility, draft_state, session_privacy, agent_limit`;
+  // S-31: on an approval board nothing is ready for agents to claim; on an auto board, complete
+  // sessions with nothing open become ready.
+  if (build_mode !== cur.build_mode) {
+    const { readiness, refuseStage } = await import("../stages");
+    const moved: string[] = [];
+    for (const r of await sql`select id from sessions where board_id = ${id} and state = 'pending' and stage = ${build_mode === "auto" ? "review" : "ready"}`) {
+      const ok = build_mode === "approval" || !refuseStage((await readiness(r.id))!, "ready");
+      if (ok) { await sql`update sessions set stage = ${build_mode === "auto" ? "ready" : "review"} where id = ${r.id}`; moved.push(r.id); }
+    }
+    if (moved.length) await emit(`board:${id}`, "session.updated", p.userId, { stages: moved });
+  }
+  await emit(`board:${id}`, "board.settings", p.userId, { build_mode, session_privacy, agent_limit });
   return json({ settings: { ...s, system_session_privacy: config.sessionPrivacy } });
 }
 

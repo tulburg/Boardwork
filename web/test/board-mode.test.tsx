@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import type { BoardSummary } from "../src/api";
-import { BoardShell } from "../src/pages/BoardPages";
+import { BoardHeader } from "../src/pages/Board";
 import { BOARD_MODES, ModeSwitch } from "../src/pages/BoardMode";
 
 const board = (o: Partial<BoardSummary> = {}): BoardSummary => ({ id: "b1", title: "Boardwork", role: "owner", mode: "design", build_mode: "approval", visibility: "private", draft_state: "none", blocked: 0, sessions: 3, updated_at: new Date(0).toISOString(), members: [], ...o });
@@ -16,13 +16,10 @@ test("the switch offers design, review and build and marks the current mode with
   expect(html).toContain("New builds pause while designs and specs are reviewed.");
 });
 
-test("the board header shows the mode, read-only for watchers", () => {
-  const owner = renderToString(<BoardShell board={board({ mode: "build" })} tab="board" onMode={() => {}}>x</BoardShell>);
-  expect(owner).toContain('data-mode="build"');
-  expect(owner).toContain("Agents build queued sessions.");
-  expect(owner).not.toContain("Only members switch the mode.");
-  const watcher = renderToString(<BoardShell board={board({ role: "watcher" })} tab="board" onMode={() => {}}>x</BoardShell>);
-  expect(watcher).toContain("Only members switch the mode.");
+test("the board header shows counts by stage instead of a board mode (D-19)", () => {
+  const h = renderToString(<BoardHeader board={board({ mode: "build" })} sessions={[]} sections={[]} view="yours" onView={() => {}} onPick={() => {}} />);
+  expect(h).toContain('aria-label="Sessions by stage"');
+  expect(h).not.toContain("mode-chip");
 });
 
 test("a refused switch shows the reason", () => {

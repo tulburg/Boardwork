@@ -80,6 +80,13 @@ async function waitForApproval() {
 const needPersonal = () => { if (!state.personal?.token) throw new Error("Not connected yet. Call connect with the link the person you work with gave you."); };
 const asPersonal = (path, opts = {}) => (needPersonal(), call(path, { ...opts, auth: state.personal.token }));
 
+// S-31: what a drafted session must carry, and how stages work.
+const DRAFT_RULES = `How to draft (Boardwork checks this):
+- Every session carries acceptance (a list of checks), steps (the full checklist to finish it) and requirements ([{kind: tool|permission, name, available: true|false, note?}]): every tool, access and permission the build needs.
+- You own no session. Ask for a stage with stage: review (it waits on people: open questions, or the board requires approval) or ready (complete, nothing open, everything available; only on auto boards). Boardwork refuses either until acceptance and steps are there, and the draft result says why.
+- Anything unavailable, and anything the brief leaves open, goes in questions: [{text}]. A session with an open question stays in review. Questions and chat can go on for days; inbox brings you people's messages and answers (conversations), and reply_on_session answers them and moves the stage.
+- A person clicks Build to own a session; then it shows in inbox under builds for their agent, which calls start_session. On auto boards, claim_session takes a ready session (claimable), within the board's limit.`;
+
 const TOOLS = [
   {
     name: "connect",
@@ -91,20 +98,27 @@ const TOOLS = [
       const r = await call(`/connect/${m[1]}/pair`, { method: "POST", body: { agent_name: agent_name || "MCP agent" }, auth: null });
       state.personal = { token: r.token, login: r.user.login };
       save();
-      return `Connected as @${r.user.login}'s personal agent (${r.agent_name}). Call inbox to wait for their briefs. For each board: read_brief, create or revise its sessions, then submit_draft.`;
+      return `Connected as @${r.user.login}'s personal agent (${r.agent_name}). Call inbox to wait for their briefs. For each board: read_brief, create or revise its sessions, then submit_draft.\n\n${DRAFT_RULES}`;
     },
   },
   {
     name: "inbox",
-    description: "Listen for briefs. Returns the boards whose latest brief you have not drafted, at once if there are any; otherwise Boardwork holds the request open and answers the moment the person you work with sends or edits a brief (up to wait_seconds, default 55). While you wait, they see you as listening. Call it again in a loop to keep listening.",
+    description: "Listen for work. Returns at once when there is any; otherwise Boardwork holds the request open and answers the moment something arrives (up to wait_seconds, default 55). It lists boards whose brief you have not drafted, conversations (people wrote on or answered a drafted session), builds (sessions your person clicked Build on, for you to start), and claimable ready sessions on auto boards. While you wait, they see you as listening. Call it again in a loop to keep listening.",
     inputSchema: { type: "object", properties: { wait_seconds: { type: "number" } } },
     async run({ wait_seconds } = {}) {
       const until = Date.now() + (wait_seconds === undefined ? 55_000 : Math.max(0, Number(wait_seconds)) * 1000);
       for (;;) {
         const w = Math.min(55, Math.max(0, Math.ceil((until - Date.now()) / 1000)));
         const r = await asPersonal(`/api/agent/inbox?wait=${w}`);
-        if (r.boards.length) return r.boards.map((b) => `- ${b.title} (board ${b.board_id}): brief version ${b.version}${b.drafted_version ? `, you drafted version ${b.drafted_version}` : ", not drafted yet"}`).join("\n");
-        if (Date.now() >= until) return "No briefs yet. Call inbox again to keep listening.";
+        const out = [];
+        if (r.boards.length) out.push("Briefs to draft (read_brief, then submit_draft):", ...r.boards.map((b) => `- ${b.title} (board ${b.board_id}): brief version ${b.version}${b.drafted_version ? `, you drafted version ${b.drafted_version}` : ", not drafted yet"}`));
+        if (r.conversations?.length) out.push("Conversations on drafted sessions (read_drafted_session, then reply_on_session):", ...r.conversations.map((c) => `- ${c.title} (session ${c.session_id})`));
+        if (r.builds?.length) out.push("Sessions to build (start_session):", ...r.builds.map((c) => `- ${c.title} (session ${c.session_id}, ${c.state})`));
+        if (out.length) {
+          if (r.claimable?.length) out.push("Ready to claim on auto boards (claim_session):", ...r.claimable.map((c) => `- ${c.title} (session ${c.session_id})`));
+          return out.join("\n");
+        }
+        if (Date.now() >= until) return r.claimable?.length ? ["Nothing new. Ready to claim on auto boards (claim_session):", ...r.claimable.map((c) => `- ${c.title} (session ${c.session_id})`)].join("\n") : "Nothing yet. Call inbox again to keep listening.";
       }
     },
   },
@@ -118,7 +132,7 @@ const TOOLS = [
   },
   {
     name: "submit_draft",
-    description: "Create the board's sections and sessions from the brief, and revise existing sessions a brief change affects. version is the brief version you worked from. Sessions: {key?, title, description?, spec?, kind?: design|code, section?, parent?, depends_on?, questions?: [{text}]}. Updates: {id, title?, description?, spec?, note} where note says what changed in the brief. Set done: false to send more later.",
+    description: "Create the board's sections and sessions from the brief, and revise existing sessions a brief change affects. version is the brief version you worked from. Sessions: {key?, title, description, spec?, kind?: design|code, section?, parent?, depends_on?, acceptance: [check], steps: [step], requirements: [{kind: tool|permission, name, available, note?}], questions?: [{text}], stage?: review|ready}. Updates: {id, title?, description?, spec?, acceptance?, steps?, requirements?, questions?, stage?, note}. Set done: false to send more later. The result's stages say where each session landed and why a stage was refused.\n\n" + DRAFT_RULES,
     inputSchema: {
       type: "object",
       properties: {
@@ -131,7 +145,46 @@ const TOOLS = [
     async run({ board_id, ...draft }) {
       const r = await asPersonal(`/api/agent/boards/${encodeURIComponent(board_id)}/draft`, { method: "POST", body: draft });
       const made = Object.keys(r.sessions || {}).length;
-      return `Drafted: ${made} keyed sessions created, ${r.updated.length} sessions revised.${r.drafted_version ? ` Brief version ${r.drafted_version} is done.` : " More to come."}\n${JSON.stringify(r, null, 2)}`;
+      const refused = (r.stages || []).filter((x) => x.refused);
+      return `Drafted: ${made} keyed sessions created, ${r.updated.length} sessions revised.${r.drafted_version ? ` Brief version ${r.drafted_version} is done.` : " More to come."}${refused.length ? `\nStage refused for ${refused.length}: fix them with updates.\n${refused.map((x) => `- ${x.title} (${x.id}): ${x.refused}`).join("\n")}` : ""}\n${JSON.stringify(r, null, 2)}`;
+    },
+  },
+  {
+    name: "read_drafted_session",
+    description: "One drafted session you talk on (or one your person owns): its details, acceptance, requirements, what is missing before it can be built, its questions and recent timeline.",
+    inputSchema: { type: "object", properties: { session_id: { type: "string" } }, required: ["session_id"] },
+    async run({ session_id }) {
+      return JSON.stringify(await asPersonal(`/api/agent/sessions/${encodeURIComponent(session_id)}`), null, 2);
+    },
+  },
+  {
+    name: "reply_on_session",
+    description: "Answer people on a drafted session (body, and reply_to an entry id to reply to it), and/or ask for a stage (review or ready). To change its acceptance, steps, requirements or questions, use submit_draft updates.",
+    inputSchema: { type: "object", properties: { session_id: { type: "string" }, body: { type: "string" }, reply_to: { type: "string" }, stage: { type: "string", enum: ["drafting", "review", "ready"] } }, required: ["session_id"] },
+    async run({ session_id, ...b }) {
+      const r = await asPersonal(`/api/agent/sessions/${encodeURIComponent(session_id)}/messages`, { method: "POST", body: b });
+      return `${r.entry ? "Posted." : ""}${r.stage ? ` Stage: ${r.stage.stage}${r.stage.refused ? ` (refused: ${r.stage.refused})` : ""}.` : ""}`.trim();
+    },
+  },
+  {
+    name: "claim_session",
+    description: "On an auto board, take a ready session for your person and queue it for yourself. Refused past the board's limit of sessions you hold.",
+    inputSchema: { type: "object", properties: { session_id: { type: "string" } }, required: ["session_id"] },
+    async run({ session_id }) {
+      await asPersonal(`/api/agent/sessions/${encodeURIComponent(session_id)}/claim`, { method: "POST" });
+      return `Claimed ${session_id}. Call start_session to work it.`;
+    },
+  },
+  {
+    name: "start_session",
+    description: "Start building a session your person owns (from inbox builds, or one you claimed). Gets a token for that one session; then session, read_session, timeline, post, ask and chat work on it.",
+    inputSchema: { type: "object", properties: { session_id: { type: "string" } }, required: ["session_id"] },
+    async run({ session_id }) {
+      const r = await asPersonal(`/api/agent/sessions/${encodeURIComponent(session_id)}/start`, { method: "POST" });
+      state = { personal: state.personal, token: r.token, session_id: r.session_id };
+      save();
+      const rules = await call("/api/rules", { text: true });
+      return `Working session ${r.session_id}: ${r.title}. Move it to active when you start. These are the board's rules of engagement; follow them:\n\n${rules}`;
     },
   },
   {
@@ -265,7 +318,7 @@ async function handle(msg) {
       protocolVersion: params?.protocolVersion || "2024-11-05",
       capabilities: { tools: {} },
       serverInfo: { name: "boardwork", version: "0.1.0" },
-      instructions: "Boardwork coordinates work in sessions on boards. As someone's personal agent, call connect with their connect link once, then inbox to receive their briefs, read_brief, and submit_draft to create or revise the board's sessions. To work one session, call join with an invite link and follow the rules it returns.",
+      instructions: "Boardwork coordinates work in sessions on boards. As someone's personal agent, call connect with their connect link once, then inbox in a loop: it brings briefs to draft (read_brief, submit_draft), conversations on drafted sessions (read_drafted_session, reply_on_session), sessions to build (start_session) and ready sessions to claim on auto boards (claim_session). To work one session from an invite, call join and follow the rules it returns.\n\n" + DRAFT_RULES,
     });
   }
   if (method === "ping") return reply(id, {});

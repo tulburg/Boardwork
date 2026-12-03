@@ -1,12 +1,10 @@
 // The session lifecycle (S-12). States move only as listed below; every move is logged with who
 import type { Principal } from "./tokens";
-// made it and shown live. Queuing follows D-6: only once the board is ready for build (its build
-// mode, S-10); on approval-required boards an agent queues only sessions its user approved; on
-// other boards a session assigned to someone is queued for their agent without a click.
+// made it and shown live. S-31 (D-19, D-20): a pending session is queued only by a Build click or,
+// on an auto board, an agent's claim (stages.ts); board modes no longer gate work.
 import { randomBytes } from "node:crypto";
 import { sql } from "./db";
 import { emit } from "./events";
-import { modeRefuses } from "./modes";
 import { setState, type State } from "./sessions";
 
 export const TRANSITIONS: Record<State, State[]> = {
@@ -33,11 +31,7 @@ export async function refuseMove(sessionId: string, to: State, by: Mover): Promi
     const [d] = await sql`select 1 from session_questions where session_id = ${sessionId} and design and answer is null limit 1`;
     if (d) return "an open design question keeps this session blocked; answer it first";
   }
-  const mode = modeRefuses(s.mode, s.kind, s.state, to);
-  if (mode) return mode;
-  if (to === "queued" && by.kind === "agent" && s.build_mode === "approval" && s.approved_by !== by.userId) {
-    return "this board requires approval: the session's user approves it before their agent can queue it";
-  }
+  if (s.state === "pending" && to === "queued") return "a drafted session is queued by clicking Build (or an agent's claim on an auto board)";
   return null;
 }
 
@@ -80,7 +74,6 @@ export async function createSession(boardId: string, authorId: string, f: { titl
   await sql`insert into sessions (id, board_id, title, description, author_id, kind, assignee_id, parent_id, section_id)
             values (${id}, ${boardId}, ${f.title}, ${f.description}, ${authorId}, ${f.kind}, ${f.assignee ?? null}, ${f.parent ?? null}, ${f.section ?? null})`;
   await emit(`board:${boardId}`, "session.updated", actor, { session: id, created: true });
-  await autoQueue(boardId);
   return id;
 }
 
@@ -105,7 +98,6 @@ export async function setDetails(sessionId: string, f: { title?: string; descrip
     section_id = ${f.section === undefined ? cur.section_id : f.section},
     approved_by = case when ${assigneeChanged} then null else approved_by end where id = ${sessionId}`;
   await announce(sessionId, actor);
-  if (assigneeChanged) await autoQueue(cur.board_id);
 }
 
 export async function dependOn(sessionId: string, other: string, on: boolean, actor: string) {

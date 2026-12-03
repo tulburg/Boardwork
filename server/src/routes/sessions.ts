@@ -116,6 +116,14 @@ export async function approveRoute(id: string, p: Principal, on: boolean) {
   return "error" in r ? err(409, r.error!) : one(id, p);
 }
 
+// S-31: a user clicks Build on a drafted session: they own it and their agent builds it.
+export async function buildRoute(id: string, p: Principal) {
+  if ((await sessionAccess(p, id)) !== "write") return err(404, "no such session");
+  if (p.kind !== "user") return err(403, "a person clicks Build");
+  const r = await (await import("../stages")).build(id, p.userId);
+  return "error" in r ? err(r.status, r.error) : one(id, p);
+}
+
 export async function states(id: string, p: Principal) {
   if ((await sessionAccess(p, id)) === "none") return err(404, "no such session");
   return json({ states: await stateLog(id) });
@@ -170,12 +178,29 @@ export async function diff(req: Request, id: string, p: Principal) {
 // A board's sessions, blocked first, with how many questions each has open (S-17).
 export async function ofBoard(id: string, p: Principal) {
   if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
-  const rows = await sql`select s.id, s.title, s.state, s.kind, u.login as author, s.section_id, s.parent_id,
+  // S-15: everything a board card shows. Steps come from the timeline (the latest todo list, or the
+  // step entries); the open question is the oldest unanswered one.
+  const rows = await sql`select s.id, s.title, s.description, s.state, s.stage, s.acceptance, s.requirements, s.assignee_id as owner_id,
+      o.login as owner, o.name as owner_name, o.avatar_url as owner_avatar, s.kind, s.created_at, s.started_at, s.approved_at,
+      u.login as author, u.name as author_name, u.avatar_url as author_avatar, s.author_id, s.section_id, s.parent_id,
       (select count(*)::int from session_questions q where q.session_id = s.id and q.answer is null) as open_questions,
-      coalesce((select array_agg(d.depends_on order by d.depends_on) from session_dependencies d where d.session_id = s.id), '{}') as depends_on
-    from sessions s join users u on u.id = s.author_id where s.board_id = ${id}
+      coalesce((select array_agg(d.depends_on order by d.depends_on) from session_dependencies d where d.session_id = s.id), '{}') as depends_on,
+      (select json_build_object('text', q.text, 'target', q.target) from session_questions q where q.session_id = s.id and q.answer is null order by q.created_at limit 1) as question,
+      (select data->'items' from timeline_entries where session_id = s.id and kind = 'todo' order by id desc limit 1) as todo,
+      coalesce((select json_agg(json_build_object('text', body, 'done', (data->>'done')::boolean, 'at', created_at) order by id)
+        from timeline_entries where session_id = s.id and kind = 'step'), '[]') as step_entries,
+      coalesce((select json_agg(json_build_object('id', w.id, 'login', w.login, 'name', w.name, 'avatar_url', w.avatar_url) order by sw.created_at)
+        from session_watchers sw join users w on w.id = sw.user_id where sw.session_id = s.id), '[]') as watchers,
+      (select max(created_at) from timeline_entries where session_id = s.id) as last_activity
+    from sessions s join users u on u.id = s.author_id left join users o on o.id = s.assignee_id where s.board_id = ${id}
     order by (s.state = 'blocked') desc, s.created_at`;
-  // S-21: who works each session: its author (above) and its running agents.
-  for (const r of rows) r.agents = await agentsOf(r.id);
+  for (const r of rows) {
+    // S-21: who works each session: its author (above) and its running agents.
+    r.agents = await agentsOf(r.id);
+    const todo = Array.isArray(r.todo) ? r.todo : null;
+    r.steps = todo ? todo.map((t: any) => ({ text: String(t.text ?? ""), done: !!t.done })) : r.step_entries.map((t: any) => ({ text: t.text, done: t.done !== false }));
+    delete r.todo;
+    delete r.step_entries;
+  }
   return json({ sessions: rows, sections: await sectionsOf(id) });
 }

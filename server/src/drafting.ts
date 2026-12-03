@@ -9,13 +9,17 @@ import { emit } from "./events";
 import { createSession } from "./lifecycle";
 import { ask, TARGETS, type Target } from "./questions";
 import { editSpec } from "./specs";
+import { cleanAcceptance, cleanRequirements, cleanSteps, setStage, STAGES, type Stage } from "./stages";
 import { addEntry } from "./timeline";
 
 export type DraftQuestion = { text: string; target?: Target; decision?: boolean };
 export type DraftSession = {
   key?: string; title: string; description?: string; spec?: string; kind?: "design" | "code";
   section?: string | null; parent?: string | null; depends_on?: string[]; questions?: DraftQuestion[];
+  // S-31: what a complete session carries, and the stage the agent asks for.
+  acceptance?: string[]; steps?: (string | { text: string; done?: boolean })[]; requirements?: { kind: "tool" | "permission"; name: string; available: boolean; note?: string }[]; stage?: Stage;
 };
+export type StageResult = { id: string; key?: string; title: string; stage: Stage; refused?: string };
 export type Draft = { sections?: { key?: string; title: string }[]; sessions?: DraftSession[]; done?: boolean };
 
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -62,6 +66,11 @@ export async function checkDraft(boardId: string, d: Draft): Promise<string | nu
     if (String(s.title).length > 200) return "a session title is too long";
     if (s.kind && s.kind !== "design" && s.kind !== "code") return "kind must be design or code";
     if (s.key) { if (sessionKeys.has(s.key)) return `session key ${s.key} is used twice`; sessionKeys.add(s.key); }
+    for (const [k, f] of [["acceptance", cleanAcceptance], ["steps", cleanSteps], ["requirements", cleanRequirements]] as const) {
+      const v = (s as any)[k];
+      if (v !== undefined && typeof (f as (x: unknown) => unknown)(v) === "string") return `"${s.title}": ${(f as (x: unknown) => string)(v)}`;
+    }
+    if (s.stage !== undefined && !STAGES.includes(s.stage)) return `stage must be one of ${STAGES.join(", ")}`;
     for (const q of s.questions ?? []) {
       if (clean(q?.text, 4000).length < 3) return `a question on "${s.title}" has no text`;
       if (q.target && !TARGETS.includes(q.target)) return `question target must be one of ${TARGETS.join(", ")}`;
@@ -115,11 +124,32 @@ export async function applyDraft(boardId: string, userId: string, d: Draft, acto
     for (const dep of s.depends_on ?? []) await sql`insert into session_dependencies (session_id, depends_on) values (${id}, ${ref(sessions, dep)}) on conflict do nothing`;
     if (s.spec?.trim()) await editSpec(id, { markdown: s.spec.slice(0, 100_000), authorId: userId, byAgent: true, actor });
   }
+  const stages: StageResult[] = [];
   for (const [s, id] of made) {
+    await complete(id, s, userId, actor);
     for (const q of s.questions ?? []) await ask(id, { text: clean(q.text, 4000), target: q.target ?? "author", decision: q.decision !== false, userId, actor });
+    stages.push({ id, key: s.key, title: clean(s.title, 200), ...(await stageTo(id, s.stage, actor)) });
   }
   if (made.length) await emit(`board:${boardId}`, "session.updated", actor, { drafted: made.map(([, id]) => id) });
-  return { sections, sessions };
+  return { sections, sessions, stages };
+}
+
+// S-31: writes a session's acceptance checks, requirements and checklist (as the agent's todo list).
+export async function complete(id: string, s: Pick<DraftSession, "acceptance" | "steps" | "requirements">, userId: string, actor: string) {
+  if (s.acceptance !== undefined) await sql`update sessions set acceptance = (${{ v: cleanAcceptance(s.acceptance) }}::jsonb)->'v' where id = ${id}`;
+  if (s.requirements !== undefined) await sql`update sessions set requirements = (${{ v: cleanRequirements(s.requirements) }}::jsonb)->'v' where id = ${id}`;
+  if (s.steps !== undefined) {
+    const items = cleanSteps(s.steps) as { text: string; done: boolean }[];
+    await addEntry(id, { kind: "todo", body: "Checklist", data: { items }, authorId: userId, byAgent: true, actor });
+  }
+}
+
+// Asks for the stage; a refusal leaves the session where it was and says why.
+export async function stageTo(id: string, want: Stage | undefined, actor: string): Promise<{ stage: Stage; refused?: string }> {
+  const [cur] = await sql`select stage from sessions where id = ${id}`;
+  if (!want) return { stage: cur.stage };
+  const r = await setStage(id, want, actor);
+  return "error" in r ? { stage: cur.stage, refused: r.error } : { stage: r.stage };
 }
 
 export async function setDraftState(boardId: string, state: "drafting" | "drafted", actor: string) {

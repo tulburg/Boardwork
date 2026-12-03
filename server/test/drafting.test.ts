@@ -57,29 +57,24 @@ describe("drafting a board", () => {
     expect((await sql`select draft_state from boards where id = ${b}`)[0].draft_state).toBe("drafted");
   });
 
-  test("questions the brief leaves open block the sessions they concern", async () => {
+  test("questions the brief leaves open stay on the sessions they concern, which stay drafted (S-31)", async () => {
     const { b, token } = await drafting();
     const r = await api(base, "/api/draft", { method: "POST", token, body: draft });
     const states = Object.fromEntries((await sql`select id, state from sessions where board_id = ${b}`).map((s: any) => [s.id, s.state]));
-    expect(states[r.data.sessions.cart]).toBe("blocked");
+    expect(states[r.data.sessions.cart]).toBe("pending");
     expect(states[r.data.sessions.schema]).toBe("pending");
     const [q] = await sql`select text, previous_state from session_questions where session_id = ${r.data.sessions.cart}`;
     expect(q).toEqual({ text: "Do carts survive signing out?", previous_state: "pending" });
   });
 
-  test("drafted sessions follow the board's build setting", async () => {
-    const { me, b, token } = await drafting();
-    await sql`update boards set build_mode = 'auto', mode = 'build' where id = ${b}`;
-    const r = await api(base, "/api/draft", { method: "POST", token, body: { sessions: [{ key: "a", title: "Assigned work" }, { key: "b", title: "Unassigned work" }] } });
-    await api(base, `/api/sessions/${r.data.sessions.a}`, { method: "PATCH", token: me.token, body: { assignee: me.id } });
-    const st = async (k: string) => (await sql`select state from sessions where id = ${r.data.sessions[k]}`)[0].state;
-    expect(await st("a")).toBe("queued");
-    expect(await st("b")).toBe("pending");
-
-    const { b: b2, token: t2 } = await drafting();
-    const r2 = await api(base, "/api/draft", { method: "POST", token: t2, body: { sessions: [{ key: "a", title: "Needs approval" }] } });
-    expect((await sql`select state from sessions where id = ${r2.data.sessions.a}`)[0].state).toBe("pending");
-    expect((await sql`select build_mode from boards where id = ${b2}`)[0].build_mode).toBe("approval");
+  test("drafted sessions are unowned and wait for Build on every board (S-31)", async () => {
+    for (const mode of ["auto", "approval"]) {
+      const { me, b, token } = await drafting();
+      await sql`update boards set build_mode = ${mode} where id = ${b}`;
+      const r = await api(base, "/api/draft", { method: "POST", token, body: { sessions: [{ key: "a", title: "Assigned work" }] } });
+      await api(base, `/api/sessions/${r.data.sessions.a}`, { method: "PATCH", token: me.token, body: { assignee: me.id } });
+      expect((await sql`select state from sessions where id = ${r.data.sessions.a}`)[0].state).toBe("pending");
+    }
   });
 
   test("bad drafts write nothing", async () => {

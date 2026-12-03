@@ -3,8 +3,8 @@
 import type { BuildMode } from "../api";
 
 export const BUILD_MODES: { id: BuildMode; title: string; text: string }[] = [
-  { id: "approval", title: "Approve before build", text: "Agents start a session only after you approve it." },
-  { id: "auto", title: "Auto build", text: "Agents may pick up drafted sessions without approval." },
+  { id: "approval", title: "Approve before build", text: "Complete sessions wait in review until someone clicks Build." },
+  { id: "auto", title: "Auto build", text: "Complete sessions are ready, and agents claim them a few at a time." },
 ];
 
 export function BuildModeChoice({ value, onChange, disabled }: { value: BuildMode; onChange?: (m: BuildMode) => void; disabled?: boolean }) {

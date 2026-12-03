@@ -57,7 +57,14 @@ export async function addEntry(sessionId: string, e: { kind: Kind; body: string;
     values (${sessionId}, ${e.kind}, ${e.authorId}, ${e.byAgent}, ${e.body}, ${e.data}, ${e.replyTo ?? null}) returning id::text`;
   const [full] = (await rows(sessionId, r.id)).map(row);
   await emit(`session:${sessionId}`, "timeline.entry", e.actor, full);
+  // S-15: board cards show a session's steps live.
+  if (e.kind === "step" || e.kind === "todo") {
+    const [s] = await sql`select board_id from sessions where id = ${sessionId}`;
+    if (s) await emit(`board:${s.board_id}`, "session.updated", e.actor, { session: sessionId, steps: true });
+  }
   if (e.kind === "message" || e.kind === "reply") await (await import("./notifications")).notifyWatchers(sessionId, full!.who, e.body, e.actor);
+  // S-31: people talking on a drafted session reach the drafting agent.
+  if ((e.kind === "message" || e.kind === "reply") && !e.byAgent) await (await import("./personal")).draftNews(sessionId, e.actor);
   return full!;
 }
 

@@ -1,4 +1,5 @@
-// Board modes (S-10, D-4). Modes gate work:
+// Board modes (S-10, D-4), retired by D-19: design, review and build are stages of each session
+// (stages.ts). The column stays; nothing is gated by it. What the modes used to gate:
 // - design: only design sessions may be queued or run;
 // - review: new builds pause while designs and specs are reviewed (nothing new is queued or started;
 //   sessions already running finish);
@@ -27,7 +28,5 @@ export function modeRefuses(mode: Mode, kind: Kind, from: string, to: string): s
 export async function setMode(boardId: string, mode: Mode, actor: string) {
   const [b] = await sql`update boards set mode = ${mode}, updated_at = now() where id = ${boardId} returning id, mode`;
   if (b) await emit(`board:${boardId}`, "board.mode", actor, { mode });
-  // Ready for build: assigned sessions on auto boards queue for their assignees' agents (S-12, D-6).
-  if (b && mode === "build") await (await import("./lifecycle")).autoQueue(boardId);
   return b;
 }

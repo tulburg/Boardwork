@@ -158,7 +158,7 @@ describe("the Boardwork MCP server as a personal agent", () => {
       const code = link.split("/connect/")[1];
       const c = await tool("connect", { link: `${base}/connect/${code}`, agent_name: "Test agent" });
       expect(c.text).toContain("personal agent (Test agent)");
-      expect((await tool("inbox", { wait_seconds: 0 })).text).toContain("No briefs yet");
+      expect((await tool("inbox", { wait_seconds: 0 })).text).toContain("Nothing yet");
       const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Notes app" } })).data.board.id;
       expect((await tool("inbox")).text).toContain(`board ${b}): brief version 1, not drafted yet`);
       expect(JSON.parse((await tool("read_brief", { board_id: b })).text).brief.markdown).toBe("# Notes app");

@@ -3,7 +3,7 @@
 // dependencies and every state change with who made it.
 import { Button, Empty, Markdown, Pill, Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type BoardSession, type Me, type Member, type SessionLinkRef, type SessionSummary, type StateChange, approveSession, getBoard, getBoardOutline, getStates, type Section, moveSession, setDependency, updateSession } from "../api";
+import { type BoardSession, type Me, type Member, type SessionLinkRef, type SessionSummary, type StateChange, buildSession, getBoard, getBoardOutline, getStates, type Section, moveSession, setDependency, updateSession } from "../api";
 import { linkClick } from "../nav";
 
 type St = SessionSummary["state"];
@@ -17,16 +17,24 @@ export function moveLabel(from: St, to: St): string {
   return "Complete";
 }
 
-export function StateControls({ session, me, onMove, onApprove }: { session: SessionSummary; me?: Me | null; onMove: (to: St) => void; onApprove: (on: boolean) => void }) {
+// S-31: why a drafted session cannot be built yet, or null.
+export function buildBlocker(s: { state: string; stage?: string; acceptance?: unknown[]; requirements?: { available: boolean; kind: string; name: string }[]; open_questions?: number; assignee_id?: string | null; owner_id?: string | null }): string | null {
+  if (s.state !== "pending") return "already being built";
+  if (s.assignee_id ?? s.owner_id) return "already has an owner";
+  if (!s.stage || s.stage === "drafting") return "the drafting agent has not finished it";
+  if (s.open_questions) return s.open_questions === 1 ? "1 open question" : `${s.open_questions} open questions`;
+  const missing = (s.requirements ?? []).filter((r) => !r.available);
+  if (missing.length) return `waiting on ${missing.map((r) => r.name).join(", ")}`;
+  return null;
+}
+
+export function StateControls({ session, onMove, onBuild }: { session: SessionSummary; me?: Me | null; onMove: (to: St) => void; onBuild: () => void }) {
   const moves = session.moves ?? [];
-  const approval = session.build_mode === "approval" && session.state === "pending" && session.access === "write";
-  const mine = !!me && session.approved_by === me.id;
-  const theirs = !!session.assignee_id && !!me && session.assignee_id !== me.id;
+  const canBuild = session.state === "pending" && session.access === "write" && !session.assignee_id;
+  const blocker = canBuild ? buildBlocker(session) : null;
   return (
     <span className="state-controls">
-      {approval && (mine
-        ? <Button size="sm" variant="ghost" aria-pressed onClick={() => onApprove(false)}>Approved for your agent</Button>
-        : !theirs && <Button size="sm" onClick={() => onApprove(true)}>Approve for my agent</Button>)}
+      {canBuild && <Button size="sm" variant="primary" disabled={!!blocker} title={blocker ?? "You own it and your agent builds it"} onClick={onBuild}>{blocker ? `Build (${blocker})` : "Build"}</Button>}
       {moves.map((to) => <Button key={to} size="sm" variant={to === "completed" || to === "active" ? "primary" : undefined} data-move={to} onClick={() => onMove(to)}>{moveLabel(session.state, to)}</Button>)}
     </span>
   );
@@ -52,16 +60,28 @@ export function DetailsView({ session, members, others, history, onAssign, onPar
         <h2>Why it needs doing</h2>
         {session.description ? <Markdown source={session.description} /> : <p className="note">No description yet.</p>}
       </section>
+      <section className="readiness" data-stage={session.stage}>
+        <h2>Acceptance checks</h2>
+        {session.acceptance?.length ? <ol className="acceptance">{session.acceptance.map((a, i) => <li key={i}>{a}</li>)}</ol> : <p className="note">None yet. The drafting agent adds them before the session can be built.</p>}
+        <h2>What the build needs</h2>
+        {session.requirements?.length ? (
+          <ul className="requirements">
+            {session.requirements.map((r, i) => (
+              <li key={i} data-available={r.available}><span className="k">{r.kind}</span><span>{r.name}</span><span className="st">{r.available ? "available" : "not available"}</span>{r.note && <span className="note">{r.note}</span>}</li>
+            ))}
+          </ul>
+        ) : <p className="note">No tools or permissions listed.</p>}
+      </section>
       <section className="facts">
         <div><span className="k">Author</span><span>{`@${session.author}`}</span></div>
         <div>
-          <span className="k">Assignee</span>
+          <span className="k">Owner</span>
           {edit ? (
             <select className="bw-input" aria-label="Assignee" value={session.assignee_id ?? ""} onChange={(e) => onAssign(e.target.value || null)}>
-              <option value="">Nobody</option>
+              <option value="">Unowned</option>
               {members.filter((m) => m.role !== "watcher").map((m) => <option key={m.id} value={m.id}>{`@${m.login}`}</option>)}
             </select>
-          ) : <span>{session.assignee ? `@${session.assignee}` : "Nobody"}</span>}
+          ) : <span>{session.assignee ? `@${session.assignee}` : "Unowned"}</span>}
         </div>
         <div>
           <span className="k">Parent</span>
@@ -143,4 +163,4 @@ export function DetailsTab({ session, onChanged }: { session: SessionSummary; on
 }
 
 export const doMove = (id: string, to: St) => moveSession(id, to);
-export const doApprove = (id: string, on: boolean) => approveSession(id, on);
+export const doBuild = (id: string) => buildSession(id);

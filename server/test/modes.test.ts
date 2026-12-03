@@ -58,44 +58,6 @@ describe("board modes", () => {
     expect(row.mode).toBe("design");
   });
 
-  test("design mode lets only design sessions queue or start", async () => {
-    const me = await user();
-    const b = await board(me.id);
-    const design = await session(b, me.id, "Design the board", "pending");
-    const code = await session(b, me.id, "Build the board", "pending");
-    await kind(design, "design");
-    expect((await move(design, me.token, "queued")).status).toBe(200);
-    expect((await move(design, me.token, "active")).status).toBe(200);
-    const r = await move(code, me.token, "queued");
-    expect(r.status).toBe(409);
-    expect(r.data.error).toContain("design mode");
-    expect((await move(code, me.token, "active")).status).toBe(409);
-  });
-
-  test("review mode pauses new work but lets running work finish", async () => {
-    const me = await user();
-    const b = await board(me.id);
-    await setMode(b, me.token, "review");
-    const pending = await session(b, me.id, "New", "pending");
-    await kind(pending, "design");
-    const running = await session(b, me.id, "Running", "active");
-    const r = await move(pending, me.token, "queued");
-    expect(r.status).toBe(409);
-    expect(r.data).toMatchObject({ mode: "review" });
-    expect((await move(running, me.token, "blocked")).status).toBe(200);
-    expect((await move(running, me.token, "active")).status).toBe(200);
-    expect((await move(running, me.token, "completed")).status).toBe(200);
-  });
-
-  test("build mode lets any session queue and start", async () => {
-    const me = await user();
-    const b = await board(me.id);
-    await setMode(b, me.token, "build");
-    const code = await session(b, me.id, "Build", "pending");
-    expect((await move(code, me.token, "queued")).status).toBe(200);
-    expect((await move(code, me.token, "active")).status).toBe(200);
-  });
-
   test("the rule table", () => {
     expect(modeRefuses("build", "code", "pending", "queued")).toBeNull();
     expect(modeRefuses("design", "design", "queued", "active")).toBeNull();

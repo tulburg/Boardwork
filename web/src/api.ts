@@ -40,7 +40,7 @@ export type BriefAttachment =
 export type Brief = { version: number; markdown: string; attachments: BriefAttachment[]; author_id: string; created_at: string };
 export type BriefVersion = { version: number; author: string; created_at: string };
 export type Privacy = "unrestricted" | "restricted";
-export type Settings = { build_mode: BuildMode; visibility: "private"; draft_state: string; session_privacy?: Privacy | null; system_session_privacy?: Privacy };
+export type Settings = { build_mode: BuildMode; visibility: "private"; draft_state: string; session_privacy?: Privacy | null; system_session_privacy?: Privacy; agent_limit?: number };
 
 export const getBrief = (id: string, version?: number) =>
   call<{ brief: Brief; versions: BriefVersion[] }>(`/api/boards/${id}/brief${version ? `/${version}` : ""}`);
@@ -62,7 +62,7 @@ export const revokeLink = (id: string, linkId: string) => call<{ removed: number
 export const getGroups = () => call<{ groups: Group[] }>("/api/groups").then((d) => d.groups);
 export const previewLink = (token: string) => call<LinkPreview_>(`/api/links/${token}`);
 export const joinLink = (token: string) => call<{ board: { id: string; title: string }; role: Member["role"] }>(`/api/links/${token}/join`, { method: "POST" });
-export const saveSettings = (id: string, s: { build_mode?: BuildMode; session_privacy?: Privacy | null }) =>
+export const saveSettings = (id: string, s: { build_mode?: BuildMode; session_privacy?: Privacy | null; agent_limit?: number }) =>
   call<{ settings: Settings }>(`/api/boards/${id}/settings`, { method: "PATCH", body: JSON.stringify(s) }).then((d) => d.settings);
 
 export async function uploadFile(file: Blob, name: string): Promise<{ id: string; url: string; name: string; type: string; size: number }> {
@@ -118,6 +118,7 @@ export type SessionSummary = {
   watchers?: Watcher[]; watching?: boolean; can_watch?: boolean;
   agents?: RunningAgent[];
   section_id?: string | null; section_title?: string | null;
+  stage?: Stage; acceptance?: string[]; requirements?: Requirement[]; open_questions?: number;
   assignee_id?: string | null; assignee?: string | null; assignee_name?: string | null; assignee_avatar?: string | null; approved_by?: string | null;
   build_mode?: BuildMode; board_mode?: BoardMode; moves?: SessionSummary["state"][];
   parent?: SessionLinkRef | null; children?: SessionLinkRef[]; depends_on?: SessionLinkRef[]; needed_by?: SessionLinkRef[];
@@ -150,7 +151,16 @@ export const postMessage = (id: string, body: string) =>
 // Questions that block a session (S-17), and a board's sessions.
 export const answerQuestion = (questionId: string, answer: string) =>
   call<{ state: string; open: number }>(`/api/questions/${questionId}/answer`, { method: "POST", body: JSON.stringify({ answer }) });
-export type BoardSession = { id: string; title: string; state: SessionSummary["state"]; kind: "design" | "code"; author: string; open_questions: number; section_id?: string | null; parent_id?: string | null; depends_on?: string[] };
+export type Stage = "drafting" | "review" | "ready";
+export type Requirement = { kind: "tool" | "permission"; name: string; available: boolean; note?: string };
+export type BoardSession = {
+  id: string; title: string; state: SessionSummary["state"]; kind: "design" | "code"; author: string; open_questions: number; section_id?: string | null; parent_id?: string | null; depends_on?: string[];
+  // S-15: what a board card shows.
+  description?: string; created_at?: string; started_at?: string | null; approved_at?: string | null; author_id?: string; author_name?: string | null; author_avatar?: string | null;
+  // S-31: the stage of a pending session, what it carries, and who owns it once built.
+  stage?: Stage; acceptance?: string[]; requirements?: Requirement[]; owner_id?: string | null; owner?: string | null; owner_name?: string | null; owner_avatar?: string | null;
+  question?: { text: string; target: "author" | "supervisor" | "watchers" } | null; steps?: { text: string; done: boolean }[]; watchers?: Watcher[]; agents?: RunningAgent[]; last_activity?: string | null;
+};
 export const getBoardSessions = (id: string) => call<{ sessions: BoardSession[] }>(`/api/boards/${id}/sessions`).then((d) => d.sessions);
 
 // Session privacy and share links (S-18).
@@ -182,6 +192,8 @@ export const createBoardSession = (boardId: string, f: { title: string; descript
 export const updateSession = (id: string, f: { title?: string; description?: string; assignee?: string | null; parent?: string | null; section?: string | null }) =>
   call<{ session: SessionSummary }>(`/api/sessions/${id}`, { method: "PATCH", body: JSON.stringify(f) }).then((d) => d.session);
 export const setDependency = (id: string, other: string, on: boolean) => call(`/api/sessions/${id}/dependencies/${other}`, { method: on ? "PUT" : "DELETE" });
+// S-31: Build makes the clicking user a drafted session's owner and queues it for their agent.
+export const buildSession = (id: string) => call<{ session: SessionSummary }>(`/api/sessions/${id}/build`, { method: "POST" }).then((d) => d.session);
 export const approveSession = (id: string, on: boolean) => call<{ session: SessionSummary }>(`/api/sessions/${id}/approve`, { method: on ? "POST" : "DELETE" }).then((d) => d.session);
 export const getStates = (id: string) => call<{ states: StateChange[] }>(`/api/sessions/${id}/states`).then((d) => d.states);
 

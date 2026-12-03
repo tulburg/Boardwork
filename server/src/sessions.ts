@@ -30,6 +30,7 @@ export async function setState(sessionId: string, state: State, actor: string) {
 // One session's summary for its page.
 export async function sessionSummary(sessionId: string) {
   const [s] = await sql`select s.id, s.title, s.description, s.state, s.kind, s.started_at, s.created_at, s.board_id, b.title as board_title,
+      s.stage, s.acceptance, s.requirements, (select count(*)::int from session_questions q where q.session_id = s.id and q.answer is null) as open_questions,
       u.login as author, u.name as author_name, u.avatar_url as author_avatar
     from sessions s join boards b on b.id = s.board_id join users u on u.id = s.author_id where s.id = ${sessionId}`;
   return s ?? null;

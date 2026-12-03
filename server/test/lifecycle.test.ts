@@ -35,7 +35,8 @@ describe("session lifecycle", () => {
         if (from === to) continue;
         await put(s, from);
         const r = await move(s, me.token, to);
-        const ok = TRANSITIONS[from].includes(to);
+        // S-31: a pending session is queued by Build, not by a state move.
+        const ok = TRANSITIONS[from].includes(to) && !(from === "pending" && to === "queued");
         expect([from, to, r.status]).toEqual([from, to, ok ? 200 : 409]);
         expect(await stateOf(s)).toBe(ok ? to : from);
         if (ok) {
@@ -47,57 +48,13 @@ describe("session lifecycle", () => {
     onBoard.close(); inSession.close();
   });
 
-  test("before the board is ready for build, no session can be queued", async () => {
+  test("a drafted session is queued by Build, not by a state move, whatever the board's mode (S-31)", async () => {
     const me = await user();
     const b = await board(me.id);
     const s = await session(b, me.id, "Sign-in", "pending");
-    for (const mode of ["design", "review"]) {
-      await sql`update boards set mode = ${mode} where id = ${b}`;
-      const r = await move(s, me.token, "queued");
-      expect(r.status).toBe(409);
-      expect(r.data.error).toContain(`${mode} mode`);
-    }
-    await ready(b);
-    expect((await move(s, me.token, "queued")).status).toBe(200);
-  });
-
-  test("on an approval-required board, an agent cannot queue a session its user has not approved", async () => {
-    const me = await user(), other = await user();
-    const b = await board(me.id);
-    await member(b, other.id);
-    await ready(b);
-    const s = await session(b, me.id, "Sign-in", "pending");
-    const { token: agent } = await issueAgentToken(me.id, s, "test");
-    const r = await move(s, agent, "queued");
+    const r = await move(s, me.token, "queued");
     expect(r.status).toBe(409);
-    expect(r.data.error).toContain("requires approval");
-    expect((await api(base, `/api/sessions/${s}/approve`, { method: "POST", token: other.token })).data.session).toMatchObject({ approved_by: other.id, assignee_id: other.id });
-    expect((await move(s, agent, "queued")).status).toBe(409);
-    expect((await api(base, `/api/sessions/${s}/approve`, { method: "POST", token: me.token })).status).toBe(409);
-    await sql`update sessions set assignee_id = null where id = ${s}`;
-    expect((await api(base, `/api/sessions/${s}/approve`, { method: "POST", token: me.token })).data.session.moves).toEqual(["queued"]);
-    expect((await move(s, agent, "queued")).status).toBe(200);
-  });
-
-  test("on boards without required approval, an assigned session is queued by the assignee's agent without a click", async () => {
-    const me = await user(), ada = await user();
-    const b = await board(me.id);
-    await member(b, ada.id);
-    await sql`update boards set build_mode = 'auto' where id = ${b}`;
-    const early = (await api(base, `/api/boards/${b}/sessions`, { method: "POST", token: me.token, body: { title: "Write the OAuth callback", assignee: ada.id } })).data.session;
-    expect(early.state).toBe("pending");
-    await api(base, `/api/boards/${b}/mode`, { method: "PUT", token: me.token, body: { mode: "build" } });
-    expect(await stateOf(early.id)).toBe("queued");
-    const log = (await api(base, `/api/sessions/${early.id}/states`, { token: me.token })).data.states;
-    expect(log.at(-1)).toMatchObject({ from_state: "pending", to_state: "queued", actor: `agent:auto:${ada.id}` });
-    const later = (await api(base, `/api/boards/${b}/sessions`, { method: "POST", token: me.token, body: { title: "Hash the tokens" } })).data.session;
-    expect(await stateOf(later.id)).toBe("pending");
-    await api(base, `/api/sessions/${later.id}`, { method: "PATCH", token: me.token, body: { assignee: ada.id } });
-    expect(await stateOf(later.id)).toBe("queued");
-    const approvalBoard = await board(me.id);
-    await ready(approvalBoard);
-    const held = (await api(base, `/api/boards/${approvalBoard}/sessions`, { method: "POST", token: me.token, body: { title: "Not on its own", assignee: me.id } })).data.session;
-    expect(await stateOf(held.id)).toBe("pending");
+    expect(r.data.error).toContain("Build");
   });
 
   test("reactivating a completed session moves it back to active or queued and logs who did it", async () => {
