@@ -93,7 +93,7 @@ function BoardScreen({ me, board, tab, sheet }: { me?: Me | null; board: BoardSu
     const at = cards.indexOf(sheet?.id ?? "");
     const next = cards[at < 0 ? 0 : (at + dir + cards.length) % cards.length];
     if (next && next !== sheet?.id) {
-      navigate(sheet?.tab && sheet.tab !== "timeline" ? `/session/${next}/${sheet.tab}` : `/session/${next}`);
+      navigate(sheet?.tab && sheet.tab !== "overview" ? `/session/${next}/${sheet.tab}` : `/session/${next}`);
       document.querySelector(`.board-card[data-session="${next}"]`)?.scrollIntoView?.({ block: "nearest" });
     }
   }, [sheet?.id, sheet?.tab]);

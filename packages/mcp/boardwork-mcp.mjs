@@ -291,6 +291,17 @@ const TOOLS = [
     },
   },
   {
+    name: "report_work",
+    description: "Put where your work is on the session's card: the model you run on, your branch, its diff size (lines added and removed) and your pull request's URL. Send the model when you start, the branch when you create it, the diff size when you push and the pull request when you open it. Each field is optional; null clears it.",
+    inputSchema: { type: "object", properties: { model: { type: "string" }, branch: { type: "string" }, added: { type: "integer" }, removed: { type: "integer" }, pr_url: { type: "string" } } },
+    async run(args = {}) {
+      need();
+      const r = await call(`/api/sessions/${sid()}/work`, { method: "PUT", body: args });
+      const w = r.work;
+      return `The card shows ${[w.model && `model ${w.model}`, w.branch && `branch ${w.branch}`, w.added != null && `+${w.added} -${w.removed ?? 0}`, w.pr_url && `PR ${w.pr_url}`].filter(Boolean).join(", ") || "nothing yet"}.`;
+    },
+  },
+  {
     name: "ask",
     description: "Ask the session's author a question. The session is blocked until it is answered; check the timeline for the answer. Give options (2 to 10) with kind choice (one) or multi (several), and the index of the option you suggest, when the answer is one of a few; people answer on the board card with a click.",
     inputSchema: { type: "object", properties: { text: { type: "string" }, kind: { type: "string", enum: ["text", "choice", "multi"] }, options: { type: "array", items: { type: "string" } }, suggested: { type: "integer" } }, required: ["text"] },

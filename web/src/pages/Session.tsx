@@ -2,7 +2,7 @@
 // its details; its spec.md (S-13) with every version, editing and diffs; its context.md (S-14); its
 // design; and its chat.
 import { ChatLoading, ChatPanel, useChat } from "./Chat";
-import { CardQuestion, isFor } from "./Board";
+import { CardQuestion, isFor, WorkChips } from "./Board";
 import { DesignTab } from "./Design";
 import { openViewer } from "./Artifacts";
 import { Avatar, AvatarStack, Button, Composer, Empty, IconButton, Input, LiveDot, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
@@ -136,7 +136,7 @@ export function SpecEditor({ spec, started, onSave, onCancel }: { spec: Spec; st
   );
 }
 
-export type SessionTab = "timeline" | "spec" | "context" | "design" | "details" | "chat";
+export type SessionTab = "overview" | "timeline" | "spec" | "context" | "design" | "details" | "chat";
 
 // context.md as the session keeps it, refreshed whenever the session records something.
 export function ContextView({ markdown, entries }: { markdown: string; entries: number }) {
@@ -169,7 +169,7 @@ function ContextTab({ id }: { id: string }) {
 // viewer: id, state and stage on top, the title, who wrote it and who works on it, its controls,
 // then tabs. Open questions are answered at the top of the sheet, as on the card. Escape closes it,
 // the arrow keys step through the board's cards.
-export function SessionSheet({ me, id, tab = "timeline", label, card, board, onClose, onStep }: {
+export function SessionSheet({ me, id, tab = "overview", label, card, board, onClose, onStep }: {
   me?: Me | null; id: string; tab?: SessionTab; label?: string; card?: BoardSession; board?: BoardSummary;
   onClose: () => void; onStep?: (dir: 1 | -1) => void;
 }) {
@@ -197,7 +197,7 @@ export function SessionSheet({ me, id, tab = "timeline", label, card, board, onC
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [onClose, onStep]);
-  const go = (t: SessionTab) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`);
+  const go = (t: SessionTab) => navigate(t === "overview" ? `/session/${id}` : `/session/${id}/${t}`);
   const questions = card?.questions ?? [];
   return (
     <aside className="session-sheet" role="dialog" aria-label={session?.title ?? card?.title ?? "Session"} data-session={id} data-tab={tab}>
@@ -238,7 +238,7 @@ export function SessionSheet({ me, id, tab = "timeline", label, card, board, onC
             {session.access === "write" && <Button size="sm" onClick={() => setSharing(true)}>{session.can_manage ? "Share" : "Privacy"}</Button>}
           </div>
         )}
-        <Tabs<SessionTab> value={tab} onChange={go} tabs={[{ id: "timeline", label: "Timeline" }, { id: "details", label: "Details" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }, { id: "design", label: "Design" }, { id: "chat", label: chat.chat?.unread ? `Chat (${chat.chat.unread})` : "Chat" }]} />
+        <Tabs<SessionTab> value={tab} onChange={go} tabs={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }, { id: "details", label: "Details" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }, { id: "design", label: "Design" }, { id: "chat", label: chat.chat?.unread ? `Chat (${chat.chat.unread})` : "Chat" }]} />
       </header>
       <div className="sheet-body">
         {error && <p className="bw-field-err">{error}</p>}
@@ -252,11 +252,47 @@ export function SessionSheet({ me, id, tab = "timeline", label, card, board, onC
           : tab === "details" ? <DetailsTab session={session} onChanged={refresh} />
           : tab === "context" ? <ContextTab id={id} />
           : tab === "spec" ? <SpecTab id={id} session={session} />
-          : tab === "chat" ? (chat.chat ? <ChatPanel chat={chat.chat} onSend={chat.send} onClose={() => go("timeline")} /> : <ChatLoading />)
+          : tab === "chat" ? (chat.chat ? <ChatPanel chat={chat.chat} onSend={chat.send} onClose={() => go("overview")} /> : <ChatLoading />)
+          : tab === "overview" ? <Overview session={session} card={card} />
           : <TimelineTab id={id} access={session.access} off={messageOff(session)} />}
       </div>
       {sharing && session && <SessionSharing session={session} onClose={() => (setSharing(false), refresh())} />}
     </aside>
+  );
+}
+
+// S-15: what the session is for and where it stands, at a glance: its description, acceptance
+// checks, steps, what the build needs, and where the work is.
+export function Overview({ session, card }: { session: SessionSummary; card?: BoardSession }) {
+  const steps = card?.steps ?? [];
+  const acceptance = card?.acceptance ?? session.acceptance ?? [];
+  const reqs = card?.requirements ?? session.requirements ?? [];
+  const agents = session.agents ?? [];
+  return (
+    <div className="overview">
+      {(card?.description ?? session.description) ? <p className="lead">{card?.description ?? session.description}</p> : <p className="note">No description yet.</p>}
+      {(card?.branch || card?.pr_url || agents.length > 0) && (
+        <section>
+          <h4>Work</h4>
+          {agents.map((a) => <p key={a.id} className="agent-line">{`${a.name}${a.model ? `, ${a.model}` : ""}, ${a.online ? "online" : "offline"}`}</p>)}
+          {card && <WorkChips s={card} />}
+        </section>
+      )}
+      <section>
+        <h4>{`Acceptance checks (${acceptance.length})`}</h4>
+        {acceptance.length ? <ul>{acceptance.map((a, i) => <li key={i}>{a}</li>)}</ul> : <p className="note">None yet.</p>}
+      </section>
+      <section>
+        <h4>{`Steps (${steps.filter((x) => x.done).length} of ${steps.length})`}</h4>
+        {steps.length ? <ol className="steps-list">{steps.map((x, i) => <li key={i} data-done={x.done}><span className="n">{i + 1}</span>{x.text}</li>)}</ol> : <p className="note">None yet.</p>}
+      </section>
+      {reqs.length > 0 && (
+        <section>
+          <h4>What the build needs</h4>
+          <ul>{reqs.map((r) => <li key={`${r.kind}:${r.name}`} data-ok={r.available}>{`${r.kind === "tool" ? "Tool" : "Permission"}: ${r.name}${r.available ? "" : ", not available yet"}${r.note ? `. ${r.note}` : ""}`}</li>)}</ul>
+        </section>
+      )}
+    </div>
   );
 }
 

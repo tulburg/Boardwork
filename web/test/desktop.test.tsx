@@ -49,3 +49,11 @@ test("in a browser, artifacts open a new tab and notifications use the Notificat
   expect(opened).toEqual([["https://example.com/a", "_blank", "noopener"]]);
   expect(shown).toEqual([["Blocked", { body: "S-4 needs you" }]]);
 });
+
+// S-15: the sheet opens on Overview: description, acceptance checks, steps and what the build needs.
+test("the session sheet's overview shows the session at a glance", async () => {
+  const { Overview } = await import("../src/pages/Session");
+  const html = renderToString(<Overview session={{ id: "s1", title: "Notes page", description: "Lists notes." } as any}
+    card={{ id: "s1", title: "Notes page", state: "pending", kind: "code", author: "ada", open_questions: 0, acceptance: ["Notes save"], steps: [{ text: "Table", done: true }, { text: "Page", done: false }], requirements: [{ kind: "permission", name: "Postgres", available: false }], branch: "bw/notes", diff_added: 3 } as any} />);
+  for (const t of ["Lists notes.", "Acceptance checks (1)", "Notes save", "Steps (1 of 2)", "Permission: Postgres, not available yet", "bw/notes", "+3"]) expect(html).toContain(t);
+});

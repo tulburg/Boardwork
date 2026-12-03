@@ -544,3 +544,24 @@
 @media (min-width: 1360px) { .board-screen[data-sheet] .board-canvas { padding-right: 636px; } }
 .card-question.plain { padding: 0; border: 0; background: none; }
 .session-sheet .brief-versions h2 { font-size: var(--text-md); }
+
+/* S-15: the model next to the agent, and the branch, diff size and PR on the card. */
+.agent-chip .model { color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs); }
+.board-card .work, .overview .work { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.work .branch { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-2); }
+.work .branch .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.work .branch .add { color: var(--green-text); }
+.work .branch .del { color: var(--red-text); }
+.work .pr { font-size: var(--text-sm); color: var(--indigo-text); text-decoration: none; }
+.work .pr:hover { text-decoration: underline; }
+.overview { display: flex; flex-direction: column; gap: var(--space-5); font-size: var(--text-md); line-height: 22px; color: var(--text); }
+.overview .lead { margin: 0; }
+.overview section { display: flex; flex-direction: column; gap: var(--space-2); }
+.overview h4 { margin: 0; font-size: 11px; line-height: 16px; font-weight: var(--weight-medium); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.overview ul, .overview ol { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: 6px; }
+.overview .steps-list { list-style: none; padding: 0; }
+.overview .steps-list li { display: flex; gap: var(--space-3); }
+.overview .steps-list .n { width: 16px; flex-shrink: 0; color: var(--faint); font-variant-numeric: tabular-nums; }
+.overview .steps-list li[data-done="true"] { color: var(--muted); text-decoration: line-through; }
+.overview li[data-ok="false"] { color: var(--amber-text); }
+.overview .agent-line, .overview .note { margin: 0; }

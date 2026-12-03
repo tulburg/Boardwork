@@ -108,7 +108,7 @@ export async function unfurlLink(url: string): Promise<LinkPreview | null> {
 }
 
 // S-21: an agent working a session, acting for its author. online while it has the session open.
-export type RunningAgent = { id: string; name: string; author: string; author_name: string | null; online: boolean };
+export type RunningAgent = { id: string; name: string; model?: string | null; author: string; author_name: string | null; online: boolean };
 
 // Sessions (S-13): one session's summary and its spec.md with versions and diffs.
 export type SessionSummary = {
@@ -162,7 +162,10 @@ export type BoardSession = {
   description?: string; created_at?: string; started_at?: string | null; approved_at?: string | null; author_id?: string; author_name?: string | null; author_avatar?: string | null;
   // S-31: the stage of a pending session, what it carries, and who owns it once built.
   stage?: Stage; acceptance?: string[]; requirements?: Requirement[]; owner_id?: string | null; owner?: string | null; owner_name?: string | null; owner_avatar?: string | null;
-  question?: { text: string; target: "author" | "supervisor" | "watchers" } | null; questions?: OpenQuestion[]; steps?: { text: string; done: boolean }[]; watchers?: Watcher[]; agents?: RunningAgent[]; last_activity?: string | null;
+  question?: { text: string; target: "author" | "supervisor" | "watchers" } | null; questions?: OpenQuestion[];
+  // S-15: where the work is, as the agent reports it.
+  branch?: string | null; diff_added?: number | null; diff_removed?: number | null; pr_url?: string | null; pr_number?: number | null;
+  steps?: { text: string; done: boolean }[]; watchers?: Watcher[]; agents?: RunningAgent[]; last_activity?: string | null;
 };
 export const getBoardSessions = (id: string) => call<{ sessions: BoardSession[] }>(`/api/boards/${id}/sessions`).then((d) => d.sessions);
 

@@ -134,13 +134,22 @@ export async function deny(id: string, p: Principal) {
 }
 
 // The rules of engagement: an agent reads its board's, which unlocks its changes.
+// S-15: every session agent hears how to put its branch, diff size, pull request and model on the card.
+export const REPORT_WORK = `## Report your work
+
+The session's card shows the model you run on, your branch with its diff size, and your pull request.
+Send them with \`PUT /api/sessions/<id>/work\` and \`{"model", "branch", "added", "removed", "pr_url"}\`
+(the report_work tool): the model when you start, the branch when you create it, the diff size when
+you push, and the pull request when you open it. Each field is optional; null clears it.
+`;
+
 export async function myRules(p: Principal) {
   if (p.kind !== "agent") return err(400, "people read a board's rules at /api/boards/<id>/rules");
   const [s] = await sql`select board_id from sessions where id = ${p.sessionId}`;
   if (!s) return err(404, "no such session");
   if (p.tokenId) await inv.markRulesLoaded(p.tokenId);
   const r = await inv.rulesOf(s.board_id);
-  return new Response(r.markdown, { headers: { "content-type": "text/markdown; charset=utf-8" } });
+  return new Response(r.markdown.trimEnd() + "\n\n" + REPORT_WORK, { headers: { "content-type": "text/markdown; charset=utf-8" } });
 }
 
 export async function boardRules(id: string, p: Principal) {

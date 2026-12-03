@@ -22,6 +22,7 @@ import * as watchers from "./routes/watchers";
 import * as tokens from "./routes/tokens";
 import * as uploads from "./routes/uploads";
 import { unfurl } from "./routes/unfurl";
+import * as work from "./routes/work";
 import type { Principal } from "./tokens";
 import { agentOp, boardRulebook } from "./rulebook";
 
@@ -101,6 +102,7 @@ const api: [string, RegExp, Handler][] = [
   ["PUT", /^\/api\/sessions\/([\w-]+)\/dependencies\/([\w-]+)$/, (_r, [id, o], p) => sessions.depend(id!, o!, true, p)],
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/dependencies\/([\w-]+)$/, (_r, [id, o], p) => sessions.depend(id!, o!, false, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/build$/, (_r, [id], p) => sessions.buildRoute(id!, p)],
+  ["PUT", /^\/api\/sessions\/([\w-]+)\/work$/, (r, [id], p) => work.report(r, id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, true)],
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, false)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/states$/, (_r, [id], p) => sessions.states(id!, p)],

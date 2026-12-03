@@ -77,9 +77,9 @@ export function App({ path: fixed }: { path?: string }) {
   const art = /^\/artifacts\/([\w-]+)(?:\/([\w-]+))?\/?$/.exec(path);
   if (art) return <ArtifactsPage id={art[1]!} artifact={art[2]} />;
   // D-21: a session opens in a sheet over its board; there is no session page.
-  const sp = /^\/session\/([\w-]+)(?:\/(spec|context|design|details|chat))?\/?$/.exec(path);
+  const sp = /^\/session\/([\w-]+)(?:\/(overview|timeline|spec|context|design|details|chat))?\/?$/.exec(path);
   if (sp) {
-    const sheet = { id: sp[1]!, tab: (sp[2] as SessionTab | undefined) ?? "timeline" };
+    const sheet = { id: sp[1]!, tab: (sp[2] as SessionTab | undefined) ?? "overview" };
     const known = sessionBoards.get(sheet.id);
     return known ? <BoardPage me={me} id={known} tab="board" sheet={sheet} /> : <SessionRoute me={me} id={sheet.id} tab={sheet.tab} />;
   }

@@ -193,7 +193,8 @@ export async function ofBoard(id: string, p: Principal) {
         from timeline_entries where session_id = s.id and kind = 'step'), '[]') as step_entries,
       coalesce((select json_agg(json_build_object('id', w.id, 'login', w.login, 'name', w.name, 'avatar_url', w.avatar_url) order by sw.created_at)
         from session_watchers sw join users w on w.id = sw.user_id where sw.session_id = s.id), '[]') as watchers,
-      (select max(created_at) from timeline_entries where session_id = s.id) as last_activity
+      (select max(created_at) from timeline_entries where session_id = s.id) as last_activity,
+      s.branch, s.diff_added, s.diff_removed, s.pr_url, s.pr_number
     from sessions s join users u on u.id = s.author_id left join users o on o.id = s.assignee_id where s.board_id = ${id}
     order by (s.state = 'blocked') desc, s.created_at`;
   for (const r of rows) {

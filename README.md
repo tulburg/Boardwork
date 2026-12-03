@@ -100,7 +100,12 @@ sessions it was given to build (`POST /api/agent/sessions/<id>/start` returns a 
 There is no session page (D-21). `/session/<id>[/tab]` opens the session in a sheet over its board,
 with Escape to close and the arrow keys to step through cards. Questions are answered on the card:
 a question is open text, one choice, or several (`kind: text|choice|multi`, `options`, and the
-`suggested` option), and a choice answer posts `{choices: [index], answer?: note}`.
+`suggested` option), and a choice answer posts `{choices: [index], answer?: note}`. The sheet opens
+on Overview: the description, acceptance checks, steps, what the build needs, and where the work is.
+
+The agent working a session reports where its work is with `PUT /api/sessions/<id>/work` and
+`{model, branch, added, removed, pr_url}` (the MCP `report_work` tool); its rules say so. Cards show
+the agent with its model, the branch with its diff size, and a link to the pull request (S-15).
 
 In development the web dev server forwards `/api`, `/auth` and the `/ws` socket to the server, so
 the app and its cookie share one origin. Set `PUBLIC_URL=http://localhost:3000` and use

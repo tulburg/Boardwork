@@ -105,3 +105,17 @@ test("cards carry Spill's state borders, and a row holds its cards side by side"
   expect(h).toContain('<div class="cards">');
   expect(h).toContain(">Reactivate<");
 });
+
+// S-15: the card shows the agent's model, the branch with its diff size, and the pull request.
+test("a running card shows the agent's model, the branch with its diff size, and the PR", () => {
+  const run: BoardSession = { id: "w1", title: "Notes page", state: "active", kind: "code", author: "ada", author_id: "u2", open_questions: 0,
+    agents: [{ id: "t1", name: "Codex", model: "gpt-5-codex", author: "ada", author_name: "Ada", online: true }],
+    branch: "bw/notes-page", diff_added: 120, diff_removed: 14, pr_url: "https://github.com/acme/notes/pull/42", pr_number: 42 };
+  const html = renderToString(<SessionCard s={run} ctx={{ board: board(), meId: "u1", ids: new Map([["w1", "S-1"]]), byId: new Map([["w1", run]]), sections: [], showSection: false }} />);
+  expect(html).toContain("gpt-5-codex");
+  expect(html).toContain("bw/notes-page");
+  expect(html).toContain("+120");
+  expect(html).toContain("-14");
+  expect(html).toContain('href="https://github.com/acme/notes/pull/42"');
+  expect(html).toContain("PR #42");
+});

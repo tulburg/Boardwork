@@ -152,6 +152,23 @@ function LinkChip({ label, s, ctx, arrow }: { label: string; s: BoardSession; ct
   );
 }
 
+// S-15: the branch with its diff size, and the pull request, as the agent reports them.
+export function WorkChips({ s }: { s: BoardSession }) {
+  if (!s.branch && !s.pr_url) return null;
+  return (
+    <div className="work">
+      {s.branch && (
+        <span className="branch" title={s.branch}>
+          <span className="name">{s.branch}</span>
+          {s.diff_added != null && <span className="add">{`+${s.diff_added}`}</span>}
+          {s.diff_removed != null && <span className="del">{`-${s.diff_removed}`}</span>}
+        </span>
+      )}
+      {s.pr_url && <a className="pr" href={s.pr_url} target="_blank" rel="noreferrer">{s.pr_number ? `PR #${s.pr_number}` : "Pull request"}</a>}
+    </div>
+  );
+}
+
 export function SessionCard({ s, ctx }: { s: BoardSession; ctx: CardCtx }) {
   const { board, meId, ids, byId } = ctx;
   const now = ctx.now ?? Date.now();
@@ -191,9 +208,10 @@ export function SessionCard({ s, ctx }: { s: BoardSession; ctx: CardCtx }) {
       <div className="who">
         {s.owner_id ? <span className="author"><Avatar name={s.owner_name ?? s.owner ?? "?"} src={s.owner_avatar} size={20} />{s.owner_name ?? `@${s.owner}`}</span> : <span className="author unowned">Unowned</span>}
         {(s.agents ?? []).map((a) => (
-          <span key={a.id} className="agent-chip" data-online={a.online}><i aria-hidden="true" />{a.name}<span className="where">{a.online ? "online" : "offline"}</span></span>
+          <span key={a.id} className="agent-chip" data-online={a.online}><i aria-hidden="true" />{a.name}{a.model && <span className="model">{a.model}</span>}<span className="where">{a.online ? "online" : "offline"}</span></span>
         ))}
       </div>
+      <WorkChips s={s} />
       {working && steps.length > 0 && (
         <div className="steps">
           <div className="steps-head"><span>Steps</span><span className="n">{`${doneSteps} of ${steps.length}`}</span><span className="sp" /><span>{`${s.state === "blocked" ? "Worked" : "Working"} for ${ago(s.started_at, now)}`}</span></div>
