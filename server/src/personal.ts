@@ -12,13 +12,24 @@ const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 
 export type PersonalAgent = { name: string; connected_at: string; last_seen_at: string | null; listening: boolean };
 
-// S-30: an agent is listening while it holds the socket in its room or a waiting inbox request.
-// The user's pages hear when that changes; a short grace keeps a re-request from flickering.
-const graceMs = () => Number(process.env.BOARDWORK_LISTEN_GRACE_MS ?? 5000);
+// S-30: an agent is listening while it holds the socket in its room or a listen request.
+// D-25: an agent listens with one blocking call at a time: the call returns the moment work arrives,
+// the agent does the work, then listens again. Between two calls it is working, not gone: a grace
+// (BOARDWORK_LISTEN_GRACE_MS, 15 minutes by default) keeps it live, and every call it makes in that
+// time renews the grace. The user's pages hear when that changes.
+const graceMs = () => Number(process.env.BOARDWORK_LISTEN_GRACE_MS ?? 15 * 60_000);
 const listeners = new Map<string, number>();
 const online = new Set<string>();
 const graces = new Map<string, ReturnType<typeof setTimeout>>();
+// What each live agent already heard, across its listen calls, so one item is announced once. It is
+// forgotten when the agent goes away, so an agent that comes back hears everything still waiting.
+const heards = new Map<string, Set<string>>();
 export const isListening = (userId: string) => (listeners.get(userId) ?? 0) > 0 || graces.has(userId);
+export function heardOf(userId: string) {
+  let h = heards.get(userId);
+  if (!h) heards.set(userId, (h = new Set()));
+  return h;
+}
 
 const announce = (userId: string, listening: boolean) => emit(`user:${userId}`, "agent.presence", `agent:personal:${userId}`, { listening });
 
@@ -29,15 +40,28 @@ export function listenStart(userId: string) {
   if (!online.has(userId)) { online.add(userId); void announce(userId, true); }
 }
 
+function startGrace(userId: string) {
+  const g = graces.get(userId);
+  if (g) clearTimeout(g);
+  graces.set(userId, setTimeout(() => {
+    graces.delete(userId);
+    if ((listeners.get(userId) ?? 0) === 0) {
+      heards.delete(userId);
+      if (online.delete(userId)) void announce(userId, false);
+    }
+  }, graceMs()));
+}
+
 export function listenStop(userId: string) {
   const n = Math.max(0, (listeners.get(userId) ?? 0) - 1);
   if (n) { listeners.set(userId, n); return; }
   listeners.delete(userId);
-  if (graces.has(userId)) return;
-  graces.set(userId, setTimeout(() => {
-    graces.delete(userId);
-    if ((listeners.get(userId) ?? 0) === 0 && online.delete(userId)) void announce(userId, false);
-  }, graceMs()));
+  startGrace(userId);
+}
+
+// A call from an agent that is between listens (working) renews its grace.
+export function stillWorking(userId: string) {
+  if ((listeners.get(userId) ?? 0) === 0 && graces.has(userId)) startGrace(userId);
 }
 
 // Inbox requests waiting for a brief, woken the moment one is sent.

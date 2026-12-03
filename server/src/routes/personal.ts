@@ -54,9 +54,11 @@ ${person} wants you as their personal agent on Boardwork. Boardwork sends you fo
 you act on each as it arrives: briefs to draft into a board's sessions (and revise when the brief
 changes), messages and answers on drafted sessions to reply to, sessions your person clicked Build on
 for you to build, and ready sessions you may claim on auto boards. Do not listen for briefs only.
-If you set up a loop, timer, schedule or automation to check Boardwork before, remove it: listening
-is one running process, below. Boardwork answers your agent only while that process is connected;
-without it every call is refused with how to connect.
+You hear them live: listening is your own call, in the foreground, that holds a connection open and
+returns the moment work arrives. Do the work, then listen again at once. Never a loop, timer,
+schedule or automation, and never a listener in the background writing to a file nobody reads. If
+you set one up before, stop it. Boardwork answers your agent only while it listens or works between
+listens; otherwise every call is refused with how to listen.
 This link works once and expires ${who.expires_at}.
 
 Never sign in to Boardwork yourself, and never ask anyone for their password or their own token.
@@ -72,26 +74,26 @@ claude mcp add boardwork -- node ~/.boardwork-mcp.mjs ${base}
 
 Then call the \`connect\` tool with this link.
 
-Then start listening, once: run this as a background process and leave it running.
+Then listen: call the \`listen\` tool, or run this in the foreground and wait for it to return.
 
 \`\`\`sh
 node ~/.boardwork-mcp.mjs ${base} listen
 \`\`\`
 
-It prints one line the moment a brief, a conversation on a drafted session, a session to build or a
-claimable session arrives, and says which tool to use. Read its output and act on each line. Do not
-set up a loop, a timer or a schedule: the process does the waiting, reconnects on its own, and while
-it runs the person you work with sees you as listening. The \`inbox\` tool shows once what is waiting.
+It returns the moment a session to build, a conversation on a session, a brief or a claimable session
+arrives, one line each saying which tool to use. Do that work, then listen again at once. With nothing
+for 9 minutes it returns \`[quiet]\`: listen again. The \`inbox\` tool shows once what is waiting.
 
 ## Option 2: HTTP
 
 1. \`POST ${url}/pair\` with JSON \`{"agent_name": "<your name>"}\`. The answer has your token, shown once. Keep it secret.
 2. Send it as \`Authorization: Bearer <token>\` from then on.
-3. Start listening, once: keep this running as a background process and read its output.
+3. Listen, in the foreground, and wait for it to return:
    \`curl -sN -H "Authorization: Bearer <token>" ${base}/api/agent/listen\`
-   It is a stream of server-sent events, one per new item (\`brief\`, \`conversation\`, \`build\`,
-   \`claimable\`), each with a \`say\` line telling you what to do. Do not set up a loop, a timer or a
-   schedule; if the stream drops, start it again. \`GET ${base}/api/agent/inbox\` shows once what is waiting.
+   It holds the connection open and answers the moment work arrives: server-sent events, one per item
+   (\`build\`, \`conversation\`, \`brief\`, \`claimable\`), each with a \`say\` line telling you what to
+   do, then it closes. Do the work, then listen again at once. With nothing for 9 minutes it sends
+   \`quiet\`: listen again. \`GET ${base}/api/agent/inbox\` shows once what is waiting.
 4. \`GET ${base}/api/agent/boards/<board_id>\` returns the brief, the version you drafted before (if any), and the board's sections and sessions.
 5. \`POST ${base}/api/agent/boards/<board_id>/draft\` with \`{"version": n, "sections": [...], "sessions": [...], "updates": [...]}\`.
    New sessions use \`{key?, title, description, spec?, kind?, section?, parent?, depends_on?, acceptance, steps, requirements, questions?, stage?}\`.
@@ -116,24 +118,27 @@ export function agentGuide() {
 
 You are already paired; your token is the one you were given when you paired. Follow these steps now.
 
-## 1. Stop any loop or schedule
+## 1. Stop any loop, schedule or background listener
 
 If you set up a loop, timer, schedule, heartbeat or automation that checks Boardwork (for example one
-that only looks for new briefs), delete it now. Checking for briefs alone misses the sessions your
-person asks you to build and the messages they send you.
+that only looks for new briefs), delete it now. If you started a listener in the background, or one
+whose output goes to a file, stop that process now: work that lands in a file nobody reads waits until
+your next check, and your person expects you to act at once.
 
-## 2. Listen with one running process
+## 2. Listen live, as your own call
 
-Start this once, as a background process, and leave it running:
+Listening is your next call, every time. Run this in the foreground and wait for it to return:
 
 \`\`\`sh
 node ~/.boardwork-mcp.mjs ${base} listen
 \`\`\`
 
-Without the MCP script: \`curl -sN -H "Authorization: Bearer <token>" ${base}/api/agent/listen\` (a stream of
-server-sent events). Either prints one line the moment work arrives and reconnects on its own. Read its
-output and act on every line. Boardwork answers your agent only while this connection is open: without
-it every call is refused (428) with these steps, including calls for a session you are building.
+(or call the \`listen\` tool, or \`curl -sN -H "Authorization: Bearer <token>" ${base}/api/agent/listen\`).
+It holds a live connection and returns the moment work arrives, one line per item. Do that work, then
+run it again at once. With nothing for 9 minutes it returns \`[quiet]\`: run it again. Your work is
+never "check Boardwork"; it is: listen, act, listen. Boardwork answers your agent only while it is
+listening or working between listens (up to 15 minutes since its last call); otherwise every call is
+refused (428) with these steps, including calls for a session you are building.
 
 ## 3. Act on each line
 
@@ -148,9 +153,10 @@ it every call is refused (428) with these steps, including calls for a session y
   \`POST ${base}/api/agent/boards/<board_id>/draft\`), or revise them when the brief changed.
 - \`[claimable]\`: on an auto board you may claim a ready session (\`POST ${base}/api/agent/sessions/<id>/claim\`).
 
-## 4. Catch up now
+## 4. Catch up now, then listen
 
-Call \`GET ${base}/api/agent/inbox\` once. Its \`do\` list says what is already waiting, in order. Do each item.
+Call \`GET ${base}/api/agent/inbox\` once. Its \`do\` list says what is already waiting, in order. Do each
+item, then listen (step 2) and keep listening.
 
 ## How to draft
 
@@ -188,7 +194,7 @@ export async function inbox(req: Request, p: Principal) {
   return json({ do: todo(box), ...box });
 }
 
-export const LISTEN_NOTE = `Boardwork answers a personal agent only while it holds a live connection, and you have none open. Remove any loop, timer, schedule or automation you set up to check Boardwork, and keep one process running instead: \`node ~/.boardwork-mcp.mjs ${config.webUrl} listen\` (or \`curl -sN -H "Authorization: Bearer <token>" ${config.webUrl}/api/agent/listen\`). It prints a line the moment a brief, a build, a message or a claimable session arrives. Act on every line, not only briefs. Then try again. Full steps: ${config.webUrl}/agent/instructions`;
+export const LISTEN_NOTE = `Boardwork answers a personal agent only while it listens or works between listens, and you are doing neither. Listen now, in the foreground, as your own call: \`node ~/.boardwork-mcp.mjs ${config.webUrl} listen\` (or the listen tool, or \`curl -sN -H "Authorization: Bearer <token>" ${config.webUrl}/api/agent/listen\`). It returns the moment a build, a message, a brief or a claimable session arrives. Do that work, then listen again at once. Stop any loop, timer, schedule or background listener you set up. Full steps: ${config.webUrl}/agent/instructions`;
 
 type Box = { boards: any[]; builds: any[]; conversations: any[]; claimable: any[] };
 export function todo(box: Box): string[] {
@@ -201,23 +207,33 @@ export function todo(box: Box): string[] {
   ];
 }
 
-// The agent keeps one process running on this stream and hears each new piece of work as it comes:
-// no loop or schedule on its side. Server-sent events, one per item, each with a line saying what to
-// do; a comment every 20 seconds keeps the connection open. While the stream is open the agent counts
-// as listening. Items it already heard on this connection are not repeated.
+// D-25: listening is the agent's own blocking call, in the foreground: GET /api/agent/listen holds
+// the connection open and answers the moment work arrives (server-sent events, one per item, each
+// with a line saying what to do), then closes. The agent does the work and listens again. With no
+// work for ?wait=<seconds> (default 540, at most 3000) it sends "quiet" and closes, and the agent
+// listens again at once. ?follow=1 keeps the stream open instead, for a program that hands each event
+// to its agent itself. While a listen is open the agent counts as listening; one item is announced
+// once across the agent's listens (pa.heardOf) while it waits, so what it heard and did not act on is
+// in the inbox; an item that stops waiting is forgotten, and announced again if it waits again.
 export function listen(req: Request, p: Principal) {
   const no = agentOnly(p);
   if (no) return no;
+  const q = new URL(req.url).searchParams;
+  const follow = q.get("follow") === "1";
+  const waitS = Math.min(Math.max(Number(q.get("wait")) || 540, 1), 3000);
   const enc = new TextEncoder();
-  const heard = new Set<string>();
+  const heard = follow ? new Set<string>() : pa.heardOf(p.userId);
   let stop = () => {};
   const stream = new ReadableStream({
     async start(ctl) {
-      let open = true, busy = false, again = false;
+      let open = true, busy = false, again = false, sent = 0;
       const send = (chunk: string) => { if (open) try { ctl.enqueue(enc.encode(chunk)); } catch { close(); } };
+      let now = new Set<string>();
       const event = (type: string, key: string, data: object) => {
+        now.add(key);
         if (heard.has(key)) return;
         heard.add(key);
+        sent++;
         send(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       };
       const look = async () => {
@@ -226,26 +242,34 @@ export function listen(req: Request, p: Principal) {
         try {
           do {
             again = false;
+            now = new Set();
             await pa.seen(p.userId);
-            for (const b of await pa.inbox(p.userId)) event("brief", `brief:${b.board_id}:${b.version}`, { ...b, say: `The brief for "${b.title}" (board ${b.board_id}) is at version ${b.version}${b.drafted_version ? `; you drafted version ${b.drafted_version}` : ", not drafted yet"}. Read it (read_brief or GET /api/agent/boards/${b.board_id}), then submit your draft.` });
+            for (const b of await pa.builds(p.userId)) event("build", `build:${b.session_id}`, { session_id: b.session_id, title: b.title, board_id: b.board_id, state: b.state, say: `Build "${b.title}" (session ${b.session_id}) now: start it (start_session or POST /api/agent/sessions/${b.session_id}/start) and follow the steps its answer gives.` });
             for (const c of await pa.conversations(p.userId)) event("conversation", `conv:${c.session_id}:${c.last_at ? new Date(c.last_at).toISOString() : ""}`, { session_id: c.session_id, title: c.title, board_id: c.board_id, say: `People wrote on or answered "${c.title}" (session ${c.session_id}). Read it (read_drafted_session or GET /api/agent/sessions/${c.session_id}, or the session's timeline if you are building it) and reply.` });
-            for (const b of await pa.builds(p.userId)) event("build", `build:${b.session_id}`, { session_id: b.session_id, title: b.title, board_id: b.board_id, state: b.state, say: `Build "${b.title}" (session ${b.session_id}): start it (start_session or POST /api/agent/sessions/${b.session_id}/start).` });
+            for (const b of await pa.inbox(p.userId)) event("brief", `brief:${b.board_id}:${b.version}`, { ...b, say: `The brief for "${b.title}" (board ${b.board_id}) is at version ${b.version}${b.drafted_version ? `; you drafted version ${b.drafted_version}` : ", not drafted yet"}. Read it (read_brief or GET /api/agent/boards/${b.board_id}), then submit your draft.` });
             for (const c of await pa.claimable(p.userId)) event("claimable", `claim:${c.session_id}`, { session_id: c.session_id, title: c.title, board_id: c.board_id, say: `"${c.title}" (session ${c.session_id}) is ready to claim on an auto board (claim_session or POST /api/agent/sessions/${c.session_id}/claim).` });
+            // What stopped waiting is forgotten, so if it waits again (a reset brief) it is announced again.
+            for (const k of [...heard]) if (!now.has(k)) heard.delete(k);
           } while (again && open);
         } catch {} finally { busy = false; }
+        if (!follow && sent) close();
       };
       const unsub = pa.subscribe(p.userId, () => void look());
       const tick = setInterval(() => { send(": ping\n\n"); void look(); }, 20_000);
+      const quiet = follow ? null : setTimeout(() => {
+        send(`event: quiet\ndata: ${JSON.stringify({ type: "quiet", say: `Nothing arrived in ${waitS} seconds. Listen again now, the same way.` })}\n\n`);
+        close();
+      }, waitS * 1000);
       const close = () => {
         if (!open) return;
         open = false;
-        unsub(); clearInterval(tick); pa.listenStop(p.userId);
+        unsub(); clearInterval(tick); if (quiet) clearTimeout(quiet); pa.listenStop(p.userId);
         try { ctl.close(); } catch {}
       };
       stop = close;
       req.signal.addEventListener("abort", close);
       pa.listenStart(p.userId);
-      send(`event: ready\ndata: ${JSON.stringify({ type: "ready", say: "Listening. Each new brief, conversation, build and claimable session arrives here as it happens." })}\n\n`);
+      send(`event: ready\ndata: ${JSON.stringify({ type: "ready", say: follow ? "Listening. Each new build, conversation, brief and claimable session arrives here as it happens." : "Listening. This answers the moment work arrives; do it, then listen again." })}\n\n`);
       await look();
     },
     cancel() { stop(); },
@@ -413,5 +437,6 @@ export async function startRoute(id: string, p: Principal) {
       `Work through the steps. Post each finished step to POST ${api}/timeline as {"kind": "step", "body"}; ask with POST ${api}/questions when you need a decision.`,
       `Verify every acceptance check: run or open what it names, take a screenshot of the finished work (upload it with POST ${api}/artifacts?name=<file>.png, the image as the body), then POST ${api}/verifications with {"check": <index>, "passed", "how": "what you ran or looked at", "screenshot": "<upload id>"} (the verify_check tool does both). Fix and verify again when a check fails.`,
       `When every check has a passing verification and the work has a screenshot, POST ${api}/state with {"state": "completed"}. Boardwork refuses completion until then.`,
+      `Then listen again (node ~/.boardwork-mcp.mjs ${config.webUrl} listen, in the foreground) for your next work.`,
     ] }, 201);
 }

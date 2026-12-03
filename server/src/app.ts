@@ -24,7 +24,7 @@ import * as uploads from "./routes/uploads";
 import { unfurl } from "./routes/unfurl";
 import * as work from "./routes/work";
 import * as verifications from "./routes/verifications";
-import { isListening } from "./personal";
+import { isListening, stillWorking } from "./personal";
 import { LISTEN_NOTE } from "./routes/personal";
 // D-23: what a personal agent reaches without a live connection: who it is, and the listen stream.
 const LIVE_FREE = new Set(["/api/me", "/api/agent", "/api/agent/listen", "/api/agent/pairings"]);
@@ -216,6 +216,7 @@ export async function handle(req: Request): Promise<Response> {
     if (((p.kind === "personal" && !LIVE_FREE.has(pathname)) || (p.kind === "agent" && p.viaPersonal)) && !isListening(p.userId)) {
       return json({ error: "connect first: Boardwork answers your agent only while it holds a live connection", listen: LISTEN_NOTE }, 428);
     }
+    if (p.kind === "personal" || (p.kind === "agent" && p.viaPersonal)) stillWorking(p.userId);
     // S-24: the org's rulebook switches agent actions on or off for the org's boards.
     if (p.kind === "agent" || p.kind === "drafter") {
       const op = agentOp(req.method, pathname);

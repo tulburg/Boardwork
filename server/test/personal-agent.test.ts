@@ -2,7 +2,7 @@
 // version goes back to it to revise the sessions it affects.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -165,24 +165,24 @@ describe("the Boardwork MCP server as a personal agent", () => {
       // D-23: no listener, no answers; the refusal says how to connect.
       const refused = await tool("inbox");
       expect(refused.error).toBe(true);
-      expect(refused.text).toContain("Remove any loop, timer, schedule or automation");
-      const listener = spawn("node", [new URL("../../packages/mcp/boardwork-mcp.mjs", import.meta.url).pathname, base, "listen"], {
-        env: { ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: "0", BOARDWORK_MCP_STATE: join(dir, "state.json"), NODE_NO_WARNINGS: "1" }, stdio: ["ignore", "pipe", "pipe"],
-      });
-      const heard: string[] = [];
-      const ready = new Promise<void>((r) => createInterface({ input: listener.stdout! }).on("line", (l) => { heard.push(l); if (l.startsWith("[listening]")) r(); }));
+      expect(refused.text).toContain("Stop any loop, timer, schedule or background listener");
+      expect((await rpc("tools/list")).result.tools.map((t: any) => t.name)).toContain("listen");
+      // D-25: the listen tool is the agent's blocking call: it returns the moment work arrives.
+      const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Notes app" } })).data.board.id;
+      const heard = await tool("listen", { wait_seconds: 5 });
+      expect(heard.text).toContain(`[brief] The brief for "Notes app" (board ${b})`);
+      expect(heard.text).toContain("then call listen again");
+      const token = (Object.values(JSON.parse(readFileSync(join(dir, "state.json"), "utf8"))) as any[])[0].personal.token;
+      const live = await listen(base, token);
       try {
-        await ready;
-        expect((await tool("inbox")).text).toContain("Nothing is waiting");
-        const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Notes app" } })).data.board.id;
         expect((await tool("inbox")).text).toContain(`Draft the brief for "Notes app" (board ${b}), version 1`);
         expect(JSON.parse((await tool("read_brief", { board_id: b })).text).brief.markdown).toBe("# Notes app");
         const d = await tool("submit_draft", { board_id: b, version: 1, sessions: [{ key: "list", title: "Notes list page" }] });
         expect(d.error).toBe(false);
         expect(d.text).toContain("Brief version 1 is done");
         expect((await sql`select title from sessions where board_id = ${b}`).map((r: any) => r.title)).toEqual(["Notes list page"]);
-        expect(heard.some((l) => l.startsWith("[brief]"))).toBe(true);
-      } finally { listener.kill(); }
+        expect((await tool("inbox")).text).toContain("Nothing is waiting");
+      } finally { live.close(); }
     } finally {
       child.kill();
     }
@@ -255,10 +255,10 @@ describe("realtime", () => {
 
 // The agent keeps one process running and hears each new piece of work: no loop or schedule.
 describe("listening with a running process", () => {
-  test("the listen stream sends each new brief once, counts as listening, and stops when closed", async () => {
+  test("with follow, the listen stream sends each new brief once, counts as listening, and stops when closed", async () => {
     const { u, agent } = await paired("Codex");
     const ctl = new AbortController();
-    const res = await fetch(`${base}/api/agent/listen`, { headers: { authorization: `Bearer ${agent}` }, signal: ctl.signal, tls: { rejectUnauthorized: false } } as any);
+    const res = await fetch(`${base}/api/agent/listen?follow=1`, { headers: { authorization: `Bearer ${agent}` }, signal: ctl.signal, tls: { rejectUnauthorized: false } } as any);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     const reader = res.body!.getReader(), dec = new TextDecoder();
     let buf = "";
@@ -292,22 +292,59 @@ describe("listening with a running process", () => {
     expect((await api(base, "/api/agent/listen", { token: u.token })).status).toBe(403);
   });
 
-  test("the CLI's listen command prints a line for each new brief as it arrives", async () => {
+  test("the CLI's listen command returns the moment work arrives, and says quiet when none does", async () => {
     const { u, agent } = await paired("Claude Code");
-    const child = spawn("node", [new URL("../../packages/mcp/boardwork-mcp.mjs", import.meta.url).pathname, base, "listen"], {
-      env: { ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: "0", BOARDWORK_TOKEN: agent, BOARDWORK_MCP_STATE: join(mkdtempSync(join(tmpdir(), "bw-mcp-")), "s.json"), NODE_NO_WARNINGS: "1" },
-      stdio: ["ignore", "pipe", "pipe"],
+    const run = (...args: string[]) => new Promise<{ out: string; code: number }>((r) => {
+      const child = spawn("node", [new URL("../../packages/mcp/boardwork-mcp.mjs", import.meta.url).pathname, base, "listen", ...args], {
+        env: { ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: "0", BOARDWORK_TOKEN: agent, BOARDWORK_MCP_STATE: join(mkdtempSync(join(tmpdir(), "bw-mcp-")), "s.json"), NODE_NO_WARNINGS: "1" },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let out = "";
+      child.stdout!.on("data", (d) => (out += d));
+      child.on("exit", (code) => r({ out, code: code ?? -1 }));
     });
-    const lines: string[] = [];
-    const waiters: (() => void)[] = [];
-    createInterface({ input: child.stdout! }).on("line", (l) => { lines.push(l); waiters.splice(0).forEach((w) => w()); });
-    const line = async (has: string) => { while (!lines.some((l) => l.includes(has))) await new Promise<void>((r) => waiters.push(r)); return lines.find((l) => l.includes(has))!; };
-    try {
-      expect(await line("[listening]")).toContain("Listening");
-      const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Recipes" } })).data.board.id;
-      expect(await line("[brief]")).toContain(`board ${b}`);
-      expect(lines.filter((l) => l.startsWith("[brief]"))).toHaveLength(1);
-    } finally { child.kill(); }
+    // The test's grace is 100ms, shorter than node takes to start; a follow stream keeps the agent live
+    // (it has its own record of what it heard, so it takes nothing from the agent's listen).
+    const live = await listen(base, agent);
+    const waiting = run("--wait", "10");
+    await Bun.sleep(400);
+    const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Recipes" } })).data.board.id;
+    const t0 = Date.now();
+    const first = await waiting;
+    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(first.code).toBe(0);
+    expect(first.out).toContain(`[brief] The brief for "Recipes" (board ${b})`);
+    expect(first.out).toContain("in the foreground");
+    // Heard once: the next listen does not repeat it and says quiet when its wait runs out.
+    const second = await run("--wait", "1");
+    expect(second.out).not.toContain("[brief]");
+    expect(second.out).toContain("[quiet]");
+    live.close();
+  }, 15_000);
+
+  test("one listen returns the moment work arrives; heard items are not repeated, a reset brief is; working between listens stays live", async () => {
+    const { u, agent } = await paired("Codex");
+    const once = async (wait = 5) => {
+      const res = await fetch(`${base}/api/agent/listen?wait=${wait}`, { headers: { authorization: `Bearer ${agent}` }, tls: { rejectUnauthorized: false } } as any);
+      return (await res.text()).split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)));
+    };
+    const pending = once();
+    await Bun.sleep(300);
+    const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Live" } })).data.board.id;
+    const evs = await pending;
+    expect(evs.map((e) => e.type)).toEqual(["ready", "brief"]);
+    expect(evs[1]).toMatchObject({ board_id: b, version: 1 });
+    // Working between listens: each call renews the grace.
+    for (let i = 0; i < 4; i++) { await Bun.sleep(60); expect((await api(base, "/api/agent/inbox", { token: agent })).status).toBe(200); }
+    expect((await once(1)).map((e) => e.type)).toEqual(["ready", "quiet"]);
+    // A brief that was drafted and then reset waits again, and is announced again.
+    await sql`update boards set drafted_version = 1 where id = ${b}`;
+    expect((await once(1)).map((e) => e.type)).toEqual(["ready", "quiet"]);
+    await sql`update boards set drafted_version = null where id = ${b}`;
+    expect((await once()).map((e) => e.type)).toEqual(["ready", "brief"]);
+    // Idle past the grace, the agent is refused.
+    await Bun.sleep(300);
+    expect((await api(base, "/api/agent/inbox", { token: agent })).status).toBe(428);
   }, 15_000);
 
   test("the connect instructions say to keep the listener running, not to loop", async () => {
@@ -317,6 +354,8 @@ describe("listening with a running process", () => {
     expect(text).toMatch(/node ~\/.boardwork-mcp.mjs \S+ listen/);
     expect(text).toContain("/api/agent/listen");
     expect(text).not.toContain("in a loop");
+    expect(text).toContain("in the foreground");
+    expect(text).not.toContain("as a background process");
   });
 });
 

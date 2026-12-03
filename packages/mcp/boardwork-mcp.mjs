@@ -6,9 +6,11 @@
 //
 //   node boardwork-mcp.mjs <boardwork url> listen
 //
-// listen keeps one process running and prints a line for each new piece of work for the personal
-// agent (a brief, a conversation, a build, a claimable session) the moment it arrives. The agent
-// runs it in the background and reads its output; it needs no loop or schedule of its own.
+// listen is the personal agent's own blocking call (D-25): it holds a live connection to Boardwork and
+// returns the moment work arrives (a build, a conversation, a brief, a claimable session), printing a
+// line for each item. The agent runs it in the foreground, does the work, then runs it again. With no
+// work for --wait seconds (default 540) it prints [quiet] and the agent runs it again at once.
+// --follow keeps it open and prints lines until killed, for a program that feeds each line to its agent.
 //
 // One file, no dependencies, Node 18 or newer. It speaks MCP over stdio (one JSON-RPC message per
 // line). Tokens it collects is kept in memory and in a file only its user can read
@@ -55,8 +57,9 @@ async function call(path, { method = "GET", body, auth = state.token, text = fal
 const need = () => { if (!state.token) throw new Error("Not joined yet. Call join with the invite link first."); };
 const sid = () => encodeURIComponent(state.session_id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// The command that starts the listener for this Boardwork, as the agent should run it.
+// The command the agent runs to listen, in the foreground, as its own blocking call.
 const LISTEN_CMD = () => `node ${process.argv[1] || "boardwork-mcp.mjs"} ${BASE} listen`;
+const HOW_TO_LISTEN = () => `Now listen: call the listen tool, or run \`${LISTEN_CMD()}\` in the foreground and wait for it. It holds a live connection and returns the moment a build, a message, a brief or a claimable session arrives, saying what to do. Do that work, then listen again at once. Never run it in the background or into a file, and never set up a loop, timer or schedule: listening is your next call, every time.`;
 
 // Waits for the author's approval, collects the token and loads the rules.
 async function waitForApproval() {
@@ -107,18 +110,29 @@ const TOOLS = [
       const r = await call(`/connect/${m[1]}/pair`, { method: "POST", body: { agent_name: agent_name || "MCP agent" }, auth: null });
       state.personal = { token: r.token, login: r.user.login };
       save();
-      return `Connected as @${r.user.login}'s personal agent (${r.agent_name}). Now start listening, once: run \`${LISTEN_CMD()}\` as a background process and leave it running. It prints a line the moment a brief, a conversation, a build or a claimable session arrives; act on each line. Do not set up a loop or a schedule. For each brief: read_brief, create or revise its sessions, then submit_draft.\n\n${DRAFT_RULES}`;
+      return `Connected as @${r.user.login}'s personal agent (${r.agent_name}). ${HOW_TO_LISTEN()}\n\n${DRAFT_RULES}`;
+    },
+  },
+  {
+    name: "listen",
+    description: "Wait for your next work from Boardwork, live. Holds a connection open and returns the moment a build, a message on a session, a brief or a claimable session arrives, with what to do; with nothing for wait_seconds it returns [quiet]. Do the work it returns, then call listen again at once. This is how you hear from Boardwork: no loop, timer or schedule.",
+    inputSchema: { type: "object", properties: { wait_seconds: { type: "number", description: "How long to wait before returning [quiet] (default 50; raise it if your client allows longer tool calls)" } } },
+    async run({ wait_seconds }) {
+      needPersonal();
+      const lines = await listenFor(state.personal.token, { wait: Math.max(1, Math.min(Number(wait_seconds) || 50, 3000)) });
+      const work = lines.some((l) => !/^\[(listening|quiet)\]/.test(l));
+      return [...lines.filter((l) => !l.startsWith("[listening]")), work ? "Do the work above now, in order, then call listen again." : "Call listen again now."].join("\n");
     },
   },
   {
     name: "inbox",
-    description: "What is waiting for you now, once: briefs to draft, conversations on drafted sessions, sessions your person clicked Build on, and claimable ready sessions, led by a do list in order. Boardwork answers only while your listener is running (node <this file> <boardwork url> listen, in the background); do not call this in a loop or on a schedule.",
+    description: "What is waiting for you now, once: briefs to draft, conversations on drafted sessions, sessions your person clicked Build on, and claimable ready sessions, led by a do list in order. Use it once to catch up when you start; after that, listen (the listen tool or the listen command) and act on what it returns. Do not call this in a loop or on a schedule.",
     inputSchema: { type: "object", properties: {} },
     async run() {
       const r = await asPersonal("/api/agent/inbox");
       const out = [];
       if (r.do?.length) out.push("Do these now, in order:", ...r.do.map((d, i) => `${i + 1}. ${d}`));
-      return out.length ? out.join("\n") : `Nothing is waiting. Your listener prints a line when work arrives; keep \`${LISTEN_CMD()}\` running.`;
+      return out.length ? out.join("\n") : `Nothing is waiting. ${HOW_TO_LISTEN()}`;
     },
   },
   {
@@ -350,7 +364,7 @@ async function handle(msg) {
       protocolVersion: params?.protocolVersion || "2024-11-05",
       capabilities: { tools: {} },
       serverInfo: { name: "boardwork", version: "0.1.0" },
-      instructions: "Boardwork coordinates work in sessions on boards. As someone's personal agent, call connect with their connect link once, then keep `" + LISTEN_CMD() + "` running as a background process (no loop or schedule): it prints a line for each new piece of work, which brings briefs to draft (read_brief, submit_draft), conversations on drafted sessions (read_drafted_session, reply_on_session), sessions to build (start_session) and ready sessions to claim on auto boards (claim_session). To work one session from an invite, call join and follow the rules it returns.\n\n" + DRAFT_RULES,
+      instructions: "Boardwork coordinates work in sessions on boards. As someone's personal agent, call connect with their connect link once, then call listen and keep calling it: each call holds a live connection and returns the moment work arrives, which brings sessions to build (start_session), conversations on sessions (read_drafted_session, reply_on_session), briefs to draft (read_brief, submit_draft) and ready sessions to claim on auto boards (claim_session). Do the work, then call listen again; never a loop, timer or schedule. To work one session from an invite, call join and follow the rules it returns.\n\n" + DRAFT_RULES,
     });
   }
   if (method === "ping") return reply(id, {});
@@ -368,28 +382,30 @@ async function handle(msg) {
   out({ jsonrpc: "2.0", id, error: { code: -32601, message: `unknown method ${method}` } });
 }
 
-// The listener: holds GET /api/agent/listen open, prints one line per item, reconnects on its own.
-async function listen() {
-  const token = process.env.BOARDWORK_TOKEN || state.personal?.token;
-  if (!token) {
-    process.stderr.write("Not connected yet. Call the connect tool with your person's connect link first, or set BOARDWORK_TOKEN.\n");
-    process.exit(1);
-  }
-  const say = (line) => process.stdout.write(line + "\n");
-  let delay = 1000, first = true;
+// Listening (D-25): one call holds GET /api/agent/listen open and gives back what arrived.
+// onLine gets each line as it comes; the promise ends when Boardwork closes the call (work arrived,
+// or the wait ran out) or, with follow, never.
+async function listenFor(token, { wait = 540, follow = false, onLine = () => {} } = {}) {
+  const lines = [];
+  const say = (l) => { lines.push(l); onLine(l); };
+  const until = Date.now() + wait * 1000;
+  let delay = 1000;
   for (;;) {
+    const left = Math.ceil((until - Date.now()) / 1000);
+    if (!follow && left <= 0) { say(`[quiet] Nothing arrived in ${wait} seconds. Listen again now, the same way.`); return lines; }
     try {
-      const res = await fetch(`${BASE}/api/agent/listen`, { headers: { authorization: `Bearer ${token}`, accept: "text/event-stream" } });
+      const q = follow ? "follow=1" : `wait=${left}`;
+      const res = await fetch(`${BASE}/api/agent/listen?${q}`, { headers: { authorization: `Bearer ${token}`, accept: "text/event-stream" } });
       if (res.status === 401 || res.status === 403) {
         let msg = "";
         try { msg = (await res.json()).error; } catch {}
         say(`[stopped] Boardwork refused this agent (${res.status}${msg ? `: ${msg}` : ""}). Ask your person for a new connect link.`);
-        process.exit(1);
+        return Object.assign(lines, { stopped: true });
       }
       if (!res.ok || !res.body) throw new Error(`Boardwork answered ${res.status}`);
       delay = 1000;
       const dec = new TextDecoder();
-      let buf = "";
+      let buf = "", ended = false;
       for await (const chunk of res.body) {
         buf += dec.decode(chunk, { stream: true });
         let at;
@@ -400,10 +416,12 @@ async function listen() {
           if (!data) continue;
           let ev;
           try { ev = JSON.parse(data); } catch { continue; }
-          if (ev.type === "ready") { if (first) say(`[listening] ${ev.say}`); first = false; continue; }
-          say(`[${ev.type}] ${ev.say}`);
+          if (ev.type === "ready") { if (!lines.length) say(`[listening] ${ev.say}`); continue; }
+          if (ev.type !== "quiet" || !follow) say(`[${ev.type}] ${ev.say}`);
+          ended = true;
         }
       }
+      if (!follow && ended) return lines;
       throw new Error("the connection closed");
     } catch (e) {
       process.stderr.write(`Boardwork listener: ${e?.message || e}; reconnecting in ${Math.round(delay / 1000)}s\n`);
@@ -413,11 +431,30 @@ async function listen() {
   }
 }
 
+const AFTER_WORK = () => `Do the work above now, in order. Then listen again: run \`${LISTEN_CMD()}\` in the foreground (not in the background, not into a file) and wait for it to return.`;
+
+async function listenCli() {
+  const token = process.env.BOARDWORK_TOKEN || state.personal?.token;
+  if (!token) {
+    process.stderr.write("Not connected yet. Call the connect tool with your person's connect link first, or set BOARDWORK_TOKEN.\n");
+    process.exit(1);
+  }
+  const args = process.argv.slice(4);
+  const follow = args.includes("--follow");
+  const w = args.indexOf("--wait");
+  const wait = w >= 0 ? Math.max(1, Number(args[w + 1]) || 540) : 540;
+  const lines = await listenFor(token, { wait, follow, onLine: (l) => process.stdout.write(l + "\n") });
+  if (lines.stopped) process.exit(1);
+  const work = lines.some((l) => !/^\[(listening|quiet)\]/.test(l));
+  process.stdout.write((work ? AFTER_WORK() : `Run \`${LISTEN_CMD()}\` again now, in the foreground.`) + "\n");
+  process.exit(0);
+}
+
 if (!/^https?:\/\//.test(BASE)) {
-  process.stderr.write("usage: node boardwork-mcp.mjs <boardwork url> [listen]\n");
+  process.stderr.write("usage: node boardwork-mcp.mjs <boardwork url> [listen [--wait <seconds>]]\n");
   process.exit(2);
 }
-if (process.argv[3] === "listen") await listen();
+if (process.argv[3] === "listen") await listenCli();
 createInterface({ input: process.stdin }).on("line", (line) => {
   if (!line.trim()) return;
   let msg;

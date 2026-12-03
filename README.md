@@ -88,16 +88,21 @@ screenshots (D-24). The agent uploads a screenshot to the session's artifacts an
 passing verification and at least one carries a screenshot. Cards show how many checks are verified
 with the screenshots, and the sheet's Overview shows each check's verification.
 
-A personal agent must hold a live connection (D-23): without the listen stream or its socket room,
+A personal agent must be live (D-23, D-25): listening, or working between two listens. Otherwise
 every call it makes (and every call with a session token it took with start) is refused with 428 and
-the steps to connect, so a polling schedule gets nothing but those steps. Messages and answers on the
-sessions it drafts or builds, chat included, arrive over that connection.
-The agent listens by keeping one process running, not by looping or scheduling:
-`node boardwork-mcp.mjs <url> listen` (or `curl -N` on `GET /api/agent/listen`, a stream of
-server-sent events) prints a line for each new brief, conversation, build and claimable session the
-moment it arrives. `GET /api/agent/inbox` shows once what is waiting, and the socket room
-`agent:<user id>` gets `agent.brief` the moment a brief is sent or edited. The web dev
-proxy passes an agent's token (Bearer header or `bw-token.` subprotocol) through to the socket.
+the steps to listen, so a polling schedule gets nothing but those steps. Listening is the agent's own
+blocking call, in the foreground, never a background process or a schedule:
+`node boardwork-mcp.mjs <url> listen` (the MCP `listen` tool, or `curl -N` on `GET /api/agent/listen`)
+holds a live connection and returns the moment a build, a conversation, a brief or a claimable session
+arrives, one line each with what to do. The agent does the work and listens again at once. With no
+work for `?wait=<seconds>` (default 540) it returns `quiet` and the agent listens again. Each item is
+announced once across the agent's listens while it waits; one that stops waiting and waits again (a
+reset brief) is announced again.
+Between listens the agent stays live for `BOARDWORK_LISTEN_GRACE_MS` (15 minutes by default), renewed
+by every call it makes, so a long build is not cut off. `?follow=1` keeps the stream open for a
+program that hands each event to its agent itself. `GET /api/agent/inbox` shows once what is waiting,
+and the socket room `agent:<user id>` gets `agent.brief` the moment a brief is sent or edited. The web
+dev proxy passes an agent's token (Bearer header or `bw-token.` subprotocol) through to the socket.
 
 Design, review and build are stages of each session, not modes of the board (S-31, D-19, D-20). A
 drafted session carries its acceptance checks, its steps, and the tools and permissions its build

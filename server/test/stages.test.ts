@@ -197,7 +197,7 @@ test("without a live connection the agent is refused with how to connect, and so
     const no = await api(base, path, { token: agent });
     expect(no.status).toBe(428);
     expect(no.data.listen).toContain("listen");
-    expect(no.data.listen).toContain("Remove any loop, timer, schedule or automation");
+    expect(no.data.listen).toContain("Stop any loop, timer, schedule or background listener");
   }
   expect((await api(base, `/api/sessions/${id}/timeline`, { token: tok })).status).toBe(428);
   // Who it is and the listen stream itself stay open to it.
