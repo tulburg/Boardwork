@@ -55,5 +55,5 @@ test("the session sheet's overview shows the session at a glance", async () => {
   const { Overview } = await import("../src/pages/Session");
   const html = renderToString(<Overview session={{ id: "s1", title: "Notes page", description: "Lists notes." } as any}
     card={{ id: "s1", title: "Notes page", state: "pending", kind: "code", author: "ada", open_questions: 0, acceptance: ["Notes save"], steps: [{ text: "Table", done: true }, { text: "Page", done: false }], requirements: [{ kind: "permission", name: "Postgres", available: false }], branch: "bw/notes", diff_added: 3 } as any} />);
-  for (const t of ["Lists notes.", "Acceptance checks (1)", "Notes save", "Steps (1 of 2)", "Permission: Postgres, not available yet", "bw/notes", "+3"]) expect(html).toContain(t);
+  for (const t of ["Lists notes.", "Acceptance checks (0 of 1 verified)", "Notes save", "Not verified yet", "Steps (1 of 2)", "Permission: Postgres, not available yet", "bw/notes", "+3"]) expect(html).toContain(t);
 });

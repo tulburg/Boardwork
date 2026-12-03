@@ -566,3 +566,15 @@
 .overview li[data-ok="false"] { color: var(--amber-text); }
 .overview .agent-line, .overview .note { margin: 0; }
 .board-card .bw-card-foot .handoff[data-listening="false"] { color: var(--amber-text); }
+
+/* D-24: verified acceptance checks and screenshots of the finished work. */
+.board-card .proof { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.board-card .proof[data-done="true"] { color: var(--green-text); }
+.board-card .proof .failed { color: var(--red-text); }
+.proof .shot img, .checks-list .shot img { display: block; height: 36px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.overview .checks-list { list-style: none; padding: 0; gap: var(--space-3); }
+.overview .checks-list li { display: flex; flex-direction: column; gap: 4px; padding-left: var(--space-4); border-left: 2px solid var(--border); }
+.overview .checks-list li[data-state="pass"] { border-left-color: var(--green); }
+.overview .checks-list li[data-state="fail"] { border-left-color: var(--red); }
+.overview .checks-list .v { font-size: var(--text-sm); color: var(--muted); }
+.overview .checks-list .shot img { height: 120px; max-width: 100%; object-fit: cover; object-position: top; }

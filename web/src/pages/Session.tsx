@@ -279,8 +279,21 @@ export function Overview({ session, card }: { session: SessionSummary; card?: Bo
         </section>
       )}
       <section>
-        <h4>{`Acceptance checks (${acceptance.length})`}</h4>
-        {acceptance.length ? <ul>{acceptance.map((a, i) => <li key={i}>{a}</li>)}</ul> : <p className="note">None yet.</p>}
+        <h4>{`Acceptance checks (${card?.verifications?.filter((v) => v.passed && v.check < acceptance.length).length ?? 0} of ${acceptance.length} verified)`}</h4>
+        {acceptance.length ? (
+          <ul className="checks-list">
+            {acceptance.map((a, i) => {
+              const v = card?.verifications?.find((x) => x.check === i);
+              return (
+                <li key={i} data-state={v ? (v.passed ? "pass" : "fail") : "open"}>
+                  <span className="c">{a}</span>
+                  {v ? <span className="v">{`${v.passed ? "Verified" : "Failed"} by @${v.author}${v.by_agent ? "'s agent" : ""}: ${v.how}`}</span> : <span className="v">Not verified yet</span>}
+                  {v?.screenshot && <a className="shot" href={v.screenshot.url} target="_blank" rel="noreferrer"><img src={v.screenshot.url} alt={`Screenshot: ${v.screenshot.name}`} loading="lazy" /></a>}
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="note">None yet.</p>}
       </section>
       <section>
         <h4>{`Steps (${steps.filter((x) => x.done).length} of ${steps.length})`}</h4>

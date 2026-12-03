@@ -32,6 +32,12 @@ export async function refuseMove(sessionId: string, to: State, by: Mover): Promi
     if (d) return "an open design question keeps this session blocked; answer it first";
   }
   if (s.state === "pending" && to === "queued") return "a drafted session is queued by clicking Build (or an agent's claim on an auto board)";
+  // D-24: a session is completed only with every acceptance check verified and a screenshot of the work.
+  if (to === "completed") {
+    const { proofOf } = await import("./verifications");
+    const proof = await proofOf(sessionId);
+    if (proof.missing) return proof.missing;
+  }
   return null;
 }
 

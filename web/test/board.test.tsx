@@ -134,3 +134,14 @@ test("the message to send a paired agent points it at the instructions page", as
   const { guideMessage } = await import("../src/pages/ConnectAgent");
   expect(guideMessage("http://localhost:3000")).toBe("Read http://localhost:3000/agent/instructions and follow it now, as my Boardwork agent.");
 });
+
+// D-24: the card shows how many checks are verified and the screenshots of the work.
+test("a card shows verified checks and screenshots", async () => {
+  const { ProofLine } = await import("../src/pages/Board");
+  const s: BoardSession = { id: "v1", title: "Notes", state: "active", kind: "code", author: "ada", open_questions: 0, acceptance: ["Lists notes", "Saves notes"],
+    verifications: [{ id: "1", check: 0, check_text: "Lists notes", passed: true, how: "Opened it", screenshot: { id: "up1", name: "notes.png", url: "/api/uploads/up1" }, by_agent: true, author: "ada", at: "" }] };
+  const html = renderToString(<ProofLine s={s} />);
+  expect(html).toContain("1 of 2 checks verified");
+  expect(html).toContain("1 screenshot");
+  expect(html).toContain('src="/api/uploads/up1"');
+});

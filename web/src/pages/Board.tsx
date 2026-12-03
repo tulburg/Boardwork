@@ -161,6 +161,27 @@ export function queuedNote(s: BoardSession, waits: string[]): string {
   return a.listening ? `Sent to ${a.name}, waiting for it to start` : `Sent to ${a.name}. It is not connected, so it starts once its listener runs`;
 }
 
+// D-24: how many acceptance checks are verified, and the screenshots of the work.
+export function proofOf(s: BoardSession) {
+  const checks = s.acceptance?.length ?? 0;
+  const vs = (s.verifications ?? []).filter((v) => v.check < checks);
+  return { checks, verified: vs.filter((v) => v.passed).length, failed: vs.filter((v) => !v.passed).length, shots: vs.filter((v) => v.screenshot).map((v) => v.screenshot!) };
+}
+
+export function ProofLine({ s }: { s: BoardSession }) {
+  const p = proofOf(s);
+  if (!p.checks) return null;
+  const done = p.verified === p.checks && p.shots.length > 0;
+  return (
+    <div className="proof" data-done={done}>
+      <span>{`${p.verified} of ${p.checks} checks verified`}</span>
+      {p.failed > 0 && <span className="failed">{`${p.failed} failing`}</span>}
+      <span>{p.shots.length === 1 ? "1 screenshot" : `${p.shots.length} screenshots`}</span>
+      {p.shots.slice(0, 3).map((x) => <a key={x.id} className="shot" href={x.url} target="_blank" rel="noreferrer" title={x.name}><img src={x.url} alt={x.name} loading="lazy" /></a>)}
+    </div>
+  );
+}
+
 // S-15: the branch with its diff size, and the pull request, as the agent reports them.
 export function WorkChips({ s }: { s: BoardSession }) {
   if (!s.branch && !s.pr_url) return null;
@@ -221,6 +242,7 @@ export function SessionCard({ s, ctx }: { s: BoardSession; ctx: CardCtx }) {
         ))}
       </div>
       <WorkChips s={s} />
+      {s.state !== "pending" && <ProofLine s={s} />}
       {working && steps.length > 0 && (
         <div className="steps">
           <div className="steps-head"><span>Steps</span><span className="n">{`${doneSteps} of ${steps.length}`}</span><span className="sp" /><span>{`${s.state === "blocked" ? "Worked" : "Working"} for ${ago(s.started_at, now)}`}</span></div>

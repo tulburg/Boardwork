@@ -23,6 +23,7 @@ import * as tokens from "./routes/tokens";
 import * as uploads from "./routes/uploads";
 import { unfurl } from "./routes/unfurl";
 import * as work from "./routes/work";
+import * as verifications from "./routes/verifications";
 import { isListening } from "./personal";
 import { LISTEN_NOTE } from "./routes/personal";
 // D-23: what a personal agent reaches without a live connection: who it is, and the listen stream.
@@ -107,6 +108,8 @@ const api: [string, RegExp, Handler][] = [
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/dependencies\/([\w-]+)$/, (_r, [id, o], p) => sessions.depend(id!, o!, false, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/build$/, (_r, [id], p) => sessions.buildRoute(id!, p)],
   ["PUT", /^\/api\/sessions\/([\w-]+)\/work$/, (r, [id], p) => work.report(r, id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/verifications$/, (_r, [id], p) => verifications.list(id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/verifications$/, (r, [id], p) => verifications.create(r, id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, true)],
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, false)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/states$/, (_r, [id], p) => sessions.states(id!, p)],

@@ -141,6 +141,15 @@ The session's card shows the model you run on, your branch with its diff size, a
 Send them with \`PUT /api/sessions/<id>/work\` and \`{"model", "branch", "added", "removed", "pr_url"}\`
 (the report_work tool): the model when you start, the branch when you create it, the diff size when
 you push, and the pull request when you open it. Each field is optional; null clears it.
+
+## Verify and show the work
+
+Before you complete the session, verify every acceptance check and show the finished work in
+screenshots. For each check: run or open what it names, take a screenshot of the result, upload it
+(\`POST /api/sessions/<id>/artifacts?name=<file>.png\`, the image as the body), then record
+\`POST /api/sessions/<id>/verifications\` with \`{"check": <index>, "passed", "how", "screenshot": "<upload id>"}\`
+(the verify_check tool). \`how\` says what you ran or looked at. Boardwork refuses to complete the
+session until every check has a passing verification and at least one has a screenshot.
 `;
 
 export async function myRules(p: Principal) {

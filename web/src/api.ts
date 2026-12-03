@@ -155,6 +155,8 @@ export const answerQuestion = (questionId: string, answer: string, choices?: num
 export type QuestionKind = "text" | "choice" | "multi";
 export type OpenQuestion = { id: string; text: string; target: "author" | "supervisor" | "watchers"; decision: boolean; kind: QuestionKind; options: string[]; suggested: number | null };
 export type Stage = "drafting" | "review" | "ready";
+// D-24: an acceptance check's latest verification, with a screenshot of the finished work.
+export type Verification = { id: string; check: number; check_text: string; passed: boolean; how: string; screenshot: { id: string; name: string; url: string } | null; by_agent: boolean; author: string; at: string };
 export type Requirement = { kind: "tool" | "permission"; name: string; available: boolean; note?: string };
 export type BoardSession = {
   id: string; title: string; state: SessionSummary["state"]; kind: "design" | "code"; author: string; open_questions: number; section_id?: string | null; parent_id?: string | null; depends_on?: string[];
@@ -165,6 +167,7 @@ export type BoardSession = {
   question?: { text: string; target: "author" | "supervisor" | "watchers" } | null; questions?: OpenQuestion[];
   // S-15: where the work is, as the agent reports it.
   owner_agent?: { name: string; listening: boolean } | null;
+  verifications?: Verification[];
   branch?: string | null; diff_added?: number | null; diff_removed?: number | null; pr_url?: string | null; pr_number?: number | null;
   steps?: { text: string; done: boolean }[]; watchers?: Watcher[]; agents?: RunningAgent[]; last_activity?: string | null;
 };

@@ -22,6 +22,7 @@ const actorOf = (userId: string) => `agent:personal:${userId}`;
 // S-31: sent with every brief, so the agent always drafts by the current rules.
 export const HOW_TO_DRAFT = [
   "Every session carries acceptance (its acceptance checks), steps (the full checklist to finish it) and requirements: [{kind: tool|permission, name, available, note?}] for every tool, access and permission its build needs.",
+  "Write every acceptance check so it can be verified: say what to run, open or look at, and what passes. Include the checks that screenshots of the finished work will show, and make the last steps \"verify each acceptance check\" and \"take screenshots of the finished work\". Boardwork refuses to complete a session until every check has a passing verification and the session has at least one screenshot.",
   "You own no session. Ask for stage review (it waits on people: open questions, or the board requires approval) or ready (complete, nothing open, everything available; auto boards only). Boardwork refuses either until acceptance and steps are there; the draft answer's stages say why.",
   "Anything unavailable, and anything the brief leaves open, is a question on the session. A session with an open question stays in review until it is answered. People may take days; their messages and answers come back to you in the inbox as conversations.",
   "A person clicks Build to own a session, and their agent builds it. On auto boards, agents claim ready sessions within the board's limit.",
@@ -139,7 +140,7 @@ it every call is refused (428) with these steps, including calls for a session y
 - \`[build]\`: your person clicked Build. Build it now: \`POST ${base}/api/agent/sessions/<id>/start\`
   (start_session) gives you a token for that session and a \`next\` list of steps. Do them in order:
   read the rules, read the session, mark it active, report your model and branch, work through the
-  steps, then mark it completed.
+  steps, verify every acceptance check with screenshots of the finished work, then mark it completed.
 - \`[conversation]\`: people wrote on or answered a drafted session. Read it
   (\`GET ${base}/api/agent/sessions/<id>\`), revise the session if their answers change it, and reply
   (\`POST ${base}/api/agent/sessions/<id>/messages\`).
@@ -410,6 +411,7 @@ export async function startRoute(id: string, p: Principal) {
       `Mark it running: POST ${api}/state with {"state": "active"}.`,
       `Tell the card your model: PUT ${api}/work with {"model"}; send the branch, diff size and pull request as you make them.`,
       `Work through the steps. Post each finished step to POST ${api}/timeline as {"kind": "step", "body"}; ask with POST ${api}/questions when you need a decision.`,
-      `When every acceptance check passes, POST ${api}/state with {"state": "completed"}.`,
+      `Verify every acceptance check: run or open what it names, take a screenshot of the finished work (upload it with POST ${api}/artifacts?name=<file>.png, the image as the body), then POST ${api}/verifications with {"check": <index>, "passed", "how": "what you ran or looked at", "screenshot": "<upload id>"} (the verify_check tool does both). Fix and verify again when a check fails.`,
+      `When every check has a passing verification and the work has a screenshot, POST ${api}/state with {"state": "completed"}. Boardwork refuses completion until then.`,
     ] }, 201);
 }

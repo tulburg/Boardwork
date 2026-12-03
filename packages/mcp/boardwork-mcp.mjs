@@ -91,6 +91,7 @@ const asPersonal = (path, opts = {}) => (needPersonal(), call(path, { ...opts, a
 // S-31: what a drafted session must carry, and how stages work.
 const DRAFT_RULES = `How to draft (Boardwork checks this):
 - Every session carries acceptance (a list of checks), steps (the full checklist to finish it) and requirements ([{kind: tool|permission, name, available: true|false, note?}]): every tool, access and permission the build needs.
+- Write every acceptance check so it can be verified: what to run, open or look at, and what passes. Include the checks screenshots of the finished work will show, and end the steps with "verify each acceptance check" and "take screenshots of the finished work". A session cannot be completed until every check has a passing verification and the work has a screenshot.
 - You own no session. Ask for a stage with stage: review (it waits on people: open questions, or the board requires approval) or ready (complete, nothing open, everything available; only on auto boards). Boardwork refuses either until acceptance and steps are there, and the draft result says why.
 - Anything unavailable, and anything the brief leaves open, goes in questions: [{text, kind?, options?, suggested?}]. When the answer is one of a few options use kind: "choice" (or "multi" when several can apply) with 2 to 10 options and the index of the one you suggest; people answer on the session card with a click. Use plain text only for open answers. A session with an open question stays in review. Questions and chat can go on for days; inbox brings you people's messages and answers (conversations), and reply_on_session answers them and moves the stage.
 - A person clicks Build to own a session; then it shows in inbox under builds for their agent, which calls start_session. On auto boards, claim_session takes a ready session (claimable), within the board's limit.`;
@@ -290,6 +291,27 @@ const TOOLS = [
       const r = await call(`/api/sessions/${sid()}/work`, { method: "PUT", body: args });
       const w = r.work;
       return `The card shows ${[w.model && `model ${w.model}`, w.branch && `branch ${w.branch}`, w.added != null && `+${w.added} -${w.removed ?? 0}`, w.pr_url && `PR ${w.pr_url}`].filter(Boolean).join(", ") || "nothing yet"}.`;
+    },
+  },
+  {
+    name: "verify_check",
+    description: "Verify one of the session's acceptance checks: say what you ran or looked at (how), whether it passed, and attach a screenshot of the finished work (screenshot_path, a PNG or JPEG file on disk; it is uploaded to the session). Do this for every check before you complete the session; Boardwork refuses completion until every check has a passing verification and at least one has a screenshot. check is the check's index, from 0.",
+    inputSchema: { type: "object", properties: { check: { type: "integer" }, passed: { type: "boolean" }, how: { type: "string" }, screenshot_path: { type: "string" } }, required: ["check", "passed", "how"] },
+    async run({ check, passed, how, screenshot_path }) {
+      need();
+      let screenshot = null;
+      if (screenshot_path) {
+        const data = readFileSync(screenshot_path);
+        const name = screenshot_path.split(/[\\/]/).pop();
+        const type = /\.jpe?g$/i.test(name) ? "image/jpeg" : /\.webp$/i.test(name) ? "image/webp" : "image/png";
+        const res = await fetch(`${BASE}/api/sessions/${sid()}/artifacts?name=${encodeURIComponent(name)}`, { method: "POST", headers: { authorization: `Bearer ${state.token}`, "content-type": type }, body: data });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(`Boardwork answered ${res.status}: ${j.error || "upload failed"}`);
+        screenshot = j.artifact.id;
+      }
+      const r = await call(`/api/sessions/${sid()}/verifications`, { method: "POST", body: { check, passed, how, screenshot } });
+      const p = r.proof;
+      return `Recorded check ${check} as ${passed ? "passed" : "failed"}${screenshot ? " with a screenshot" : ""}. ${p.verified} of ${p.checks} checks pass, ${p.screenshots} with screenshots.${p.missing ? ` Before completing: ${p.missing}.` : " The session can be completed."}`;
     },
   },
   {

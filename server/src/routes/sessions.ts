@@ -201,6 +201,8 @@ export async function ofBoard(id: string, p: Principal) {
   for (const r of rows) {
     // S-21: who works each session: its author (above) and its running agents.
     r.agents = await agentsOf(r.id);
+    // D-24: each acceptance check's latest verification, and its screenshot.
+    r.verifications = await (await import("../verifications")).verificationsOf(r.id);
     // A built session waits for its owner's agent: the card says whether it is listening.
     r.owner_agent = r.owner_agent_name ? { name: r.owner_agent_name, listening: (await import("../personal")).isListening(r.owner_id) } : null;
     delete r.owner_agent_name;
