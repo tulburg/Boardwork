@@ -40,6 +40,11 @@ const api: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/uploads$/, (r, _a, p) => uploads.create(r, p)],
   ["GET", /^\/api\/uploads\/([\w-]+)$/, (_r, [id], p) => uploads.read(id!, p)],
   ["GET", /^\/api\/unfurl$/, (r) => unfurl(r)],
+  ["GET", /^\/api\/sessions\/([\w-]+)$/, (_r, [id], p) => sessions.one(id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/spec$/, (_r, [id], p) => sessions.spec(id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/spec\/diff$/, (r, [id], p) => sessions.diff(r, id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/spec\/(\d+)$/, (_r, [id, v], p) => sessions.spec(id!, p, v)],
+  ["PUT", /^\/api\/sessions\/([\w-]+)\/spec$/, (r, [id], p) => sessions.editSpecRoute(r, id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];
 

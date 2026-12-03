@@ -102,6 +102,10 @@ cookie only from the web app's origin (`WEB_URL`).
 | `DELETE /api/boards/<id>/links/<link>` | Revokes a link. It stops opening the board, and people who joined only through it lose the board |
 | `GET /api/links/<token>`, `POST /api/links/<token>/join` | What a link opens, and joining through it: watch-only links make a watcher (views, cannot act), full-access links a member |
 | `GET`, `POST /api/groups` | Your user groups; `{ name, logins }` makes one to invite at once |
+| `GET /api/sessions/<id>` | One session's summary and your access (`read` or `write`) |
+| `GET /api/sessions/<id>/spec[/<version>]` | The session's spec.md (latest or one version) and every version with author, reason and note |
+| `PUT /api/sessions/<id>/spec` | `{ markdown, reason?, note? }`. Before build starts (the first move to active) it replaces the draft; after, it saves a new version and needs `reason`: `redirect` or `update` |
+| `GET /api/sessions/<id>/spec/diff?from=1&to=2` | A line diff between two versions |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |

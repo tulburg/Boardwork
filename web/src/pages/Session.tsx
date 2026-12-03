@@ -1,0 +1,163 @@
+// A session's page. For now it shows the session's spec.md (S-13): the current text, every version
+// with who changed it and why, editing, and a diff between any two versions. The timeline (S-16)
+// and the session window (S-15) build on this page.
+import { Avatar, Button, Composer, Empty, Input, Markdown, Pill, Segmented, Spinner } from "@boardwork/ui";
+import { useEffect, useState } from "react";
+import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersion, compareSpec, getSession, getSpec, saveSpec } from "../api";
+import { appLink, inDesktop } from "../desktop";
+import { linkClick } from "../nav";
+import { realtime } from "../realtime";
+import { Topbar } from "./Topbar";
+
+const REASON_LABEL = { draft: "Draft", redirect: "Redirect", update: "Update" } as const;
+const when = (t: string) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+export function SessionHead({ session }: { session: SessionSummary }) {
+  return (
+    <div className="board-head session-head">
+      <a className="crumb" href={`/board/${session.board_id}`} onClick={linkClick}>{session.board_title}</a>
+      <div className="board-title">
+        <h1>{session.title}</h1>
+        <Pill state={session.state} />
+        {session.kind === "design" && <Pill state="design">Design</Pill>}
+        <span className="sp" />
+        <span className="author"><Avatar name={session.author_name ?? session.author} src={session.author_avatar} size={20} />{session.author_name ?? session.author}</span>
+      </div>
+    </div>
+  );
+}
+
+export function SpecVersions({ versions, viewing, onView, compare, onCompare }: { versions: SpecVersion[]; viewing: number; onView: (v: number) => void; compare: [number, number] | null; onCompare: (pair: [number, number] | null) => void }) {
+  const latest = versions[0]?.version ?? 1;
+  return (
+    <aside className="brief-versions spec-versions">
+      <h2>Versions</h2>
+      <ol>
+        {versions.map((v) => (
+          <li key={v.version} data-version={v.version}>
+            <button type="button" className={!compare && v.version === viewing ? "on" : ""} onClick={() => (onCompare(null), onView(v.version))}>
+              <span className="bw-mono">v{v.version}</span>
+              <span>{`${REASON_LABEL[v.reason]} by @${v.author}${v.by_agent ? "'s agent" : ""}`}</span>
+              <span className="when">{when(v.created_at)}</span>
+              {v.note && <span className="why">{v.note}</span>}
+            </button>
+          </li>
+        ))}
+      </ol>
+      {versions.length > 1 && (
+        <div className="compare">
+          <span className="note">Compare</span>
+          <select className="bw-input" aria-label="Compare from" value={compare?.[0] ?? latest - 1} onChange={(e) => onCompare([Number(e.target.value), compare?.[1] ?? latest])}>
+            {versions.map((v) => <option key={v.version} value={v.version}>v{v.version}</option>)}
+          </select>
+          <span className="note">with</span>
+          <select className="bw-input" aria-label="Compare to" value={compare?.[1] ?? latest} onChange={(e) => onCompare([compare?.[0] ?? latest - 1, Number(e.target.value)])}>
+            {versions.map((v) => <option key={v.version} value={v.version}>v{v.version}</option>)}
+          </select>
+          {!compare && <Button size="sm" onClick={() => onCompare([latest - 1, latest])}>Show changes</Button>}
+        </div>
+      )}
+    </aside>
+  );
+}
+
+export function DiffView({ diff }: { diff: SpecDiff }) {
+  return (
+    <div className="spec-diff" data-from={diff.from} data-to={diff.to}>
+      <p className="note">{`v${diff.from} to v${diff.to}: ${diff.added} added, ${diff.removed} removed`}</p>
+      <table>
+        <tbody>
+          {diff.lines.map((l, i) => (
+            <tr key={i} className={l.op === "+" ? "add" : l.op === "-" ? "del" : ""}>
+              <td className="n">{l.a ?? ""}</td>
+              <td className="n">{l.b ?? ""}</td>
+              <td className="op">{l.op}</td>
+              <td className="t">{l.text || " "}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Once build has started, a change needs a reason; the note says what prompted it.
+export function SpecEditor({ spec, started, onSave, onCancel }: { spec: Spec; started: boolean; onSave: (markdown: string, reason?: "redirect" | "update", note?: string) => Promise<void>; onCancel: () => void }) {
+  const [reason, setReason] = useState<"redirect" | "update">("update");
+  const [note, setNote] = useState("");
+  return (
+    <div className="spec-editor">
+      {started ? (
+        <div className="spec-why">
+          <Segmented<"redirect" | "update"> options={[{ id: "update", label: "Update" }, { id: "redirect", label: "Redirect" }]} value={reason} onChange={setReason} />
+          <Input placeholder="Why it changes (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Why the spec changes" />
+          <span className="note">{reason === "redirect" ? "The session's goal changes." : "The goal stays; the spec gets more exact."}{` Saves v${spec.version + 1}.`}</span>
+        </div>
+      ) : (
+        <p className="note">Build has not started: edits replace the draft. Once the session goes active, every change becomes a new version.</p>
+      )}
+      <Composer surface="spec" initial={spec.markdown} keepAfterSend autoFocus onSend={(m) => onSave(m.markdown, started ? reason : undefined, note || undefined)} />
+      <div><Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button></div>
+    </div>
+  );
+}
+
+export function SessionPage({ me, id }: { me?: Me | null; id: string }) {
+  const [session, setSession] = useState<SessionSummary | null>(null);
+  const [data, setData] = useState<{ spec: Spec; versions: SpecVersion[] } | null>(null);
+  const [old, setOld] = useState<Spec | null>(null);
+  const [compare, setCompare] = useState<[number, number] | null>(null);
+  const [diff, setDiff] = useState<SpecDiff | null>(null);
+  const [edit, setEdit] = useState(false);
+  const [error, setError] = useState("");
+  const load = () => getSpec(id).then(setData, (e) => setError(e.message));
+  useEffect(() => {
+    getSession(id).then(setSession, (e) => setError(e.message));
+    load();
+    const rt = realtime((e) => {
+      if (e.type === "session.spec") load();
+      if (e.type === "session.state") getSession(id).then(setSession, () => {});
+    });
+    rt.join(`session:${id}`);
+    return () => rt.close();
+  }, [id]);
+  useEffect(() => {
+    if (!compare) return setDiff(null);
+    compareSpec(id, compare[0], compare[1]).then(setDiff, (e) => setError(e.message));
+  }, [id, compare?.[0], compare?.[1]]);
+  const top = <Topbar me={me}>{!inDesktop() && <a className="bw-btn ghost sm" href={appLink("session", id)}>Open in the desktop app</a>}</Topbar>;
+  if (error && !session) return <div className="app">{top}<main className="board-body"><Empty title="This session is not available">{error}</Empty></main></div>;
+  if (!session || !data) return <div className="app">{top}<div className="app-loading"><Spinner size={16} /></div></div>;
+  const shown = old ?? data.spec;
+  return (
+    <div className="app" data-route={`session/${id}`}>
+      {top}
+      <SessionHead session={session} />
+      <main className="board-body">
+        <div className="brief-page">
+          <section className="brief-main">
+            <div className="brief-bar">
+              <span className="bw-mono">spec.md</span>
+              <Pill state="queued">v{shown.version}</Pill>
+              {old && <span className="note">An earlier version</span>}
+              <span className="sp" />
+              {session.access === "write" && !edit && !compare && <Button size="sm" onClick={() => (setOld(null), setEdit(true))}>Edit spec</Button>}
+              {compare && <Button size="sm" variant="ghost" onClick={() => setCompare(null)}>Close comparison</Button>}
+            </div>
+            {edit ? (
+              <SpecEditor spec={data.spec} started={!!session.started_at} onCancel={() => setEdit(false)} onSave={async (md, reason, note) => {
+                setError("");
+                const r = await saveSpec(id, md, { reason, note });
+                setData({ spec: r.spec, versions: r.versions });
+                setEdit(false);
+              }} />
+            ) : compare ? (diff ? <DiffView diff={diff} /> : <Spinner />) : <Markdown source={shown.markdown} />}
+            {error && <p className="bw-field-err">{error}</p>}
+          </section>
+          <SpecVersions versions={data.versions} viewing={shown.version} compare={compare} onCompare={(c) => (setEdit(false), setCompare(c))}
+            onView={(v) => (v === data.spec.version ? setOld(null) : getSpec(id, v).then((d) => setOld(d.spec)), setEdit(false))} />
+        </div>
+      </main>
+    </div>
+  );
+}

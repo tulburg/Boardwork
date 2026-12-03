@@ -89,6 +89,26 @@
 @media (hover: hover) { .brief-versions button:not(.on):hover { background: var(--inset); } }
 .settings-page { display: flex; flex-direction: column; gap: var(--space-8); max-width: 640px; }
 .settings-page section { display: flex; flex-direction: column; gap: var(--space-3); }
+.session-head .crumb { font-size: var(--text-sm); color: var(--muted); text-decoration: none; }
+.session-head .board-title .sp { flex: 1; }
+.session-head .author { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-2); }
+.spec-versions .why { grid-column: 2; color: var(--text-2); font-size: var(--text-sm); }
+.spec-versions .compare { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-top: var(--space-2); }
+.spec-versions .compare select { width: auto; }
+.spec-editor { display: flex; flex-direction: column; gap: var(--space-3); }
+.spec-why { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.spec-why .bw-input { flex: 1; min-width: 200px; }
+.spec-why .note { flex-basis: 100%; }
+.spec-diff { display: flex; flex-direction: column; gap: var(--space-2); }
+.spec-diff table { width: 100%; border-collapse: collapse; font-family: var(--font-mono, "Geist Mono", monospace); font-size: var(--text-sm); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.spec-diff td { padding: 1px var(--space-2); vertical-align: top; }
+.spec-diff td.n { width: 1%; color: var(--muted); text-align: right; user-select: none; }
+.spec-diff td.op { width: 1%; color: var(--muted); user-select: none; }
+.spec-diff td.t { white-space: pre-wrap; word-break: break-word; color: var(--text-2); }
+.spec-diff tr.add { background: color-mix(in srgb, var(--green) 12%, transparent); }
+.spec-diff tr.add td.t, .spec-diff tr.add td.op { color: var(--text); }
+.spec-diff tr.del { background: color-mix(in srgb, var(--red) 10%, transparent); }
+.spec-diff tr.del td.t { color: var(--text); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--red) 50%, transparent); }
 .member-list, .link-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .member-list li { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; }
 .member-list .who { flex: 1; display: flex; gap: var(--space-2); align-items: baseline; color: var(--text); }

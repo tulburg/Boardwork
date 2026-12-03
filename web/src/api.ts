@@ -100,3 +100,19 @@ export async function unfurlLink(url: string): Promise<LinkPreview | null> {
   const r = await fetch(`/api/unfurl?url=${encodeURIComponent(url)}`, { credentials: "same-origin" }).catch(() => null);
   return r?.ok ? ((await r.json()) as LinkPreview) : null;
 }
+
+// Sessions (S-13): one session's summary and its spec.md with versions and diffs.
+export type SessionSummary = {
+  id: string; title: string; description: string; state: "pending" | "queued" | "active" | "blocked" | "completed"; kind: "design" | "code";
+  started_at: string | null; created_at: string; board_id: string; board_title: string; author: string; author_name: string | null; author_avatar: string | null; access: "read" | "write";
+};
+export type SpecReason = "draft" | "redirect" | "update";
+export type Spec = { version: number; markdown: string; reason: SpecReason; note: string; by_agent: boolean; created_at: string; author: string };
+export type SpecVersion = Omit<Spec, "markdown">;
+export type DiffLine = { op: " " | "-" | "+"; text: string; a?: number; b?: number };
+export type SpecDiff = { from: number; to: number; added: number; removed: number; lines: DiffLine[] };
+export const getSession = (id: string) => call<{ session: SessionSummary }>(`/api/sessions/${id}`).then((d) => d.session);
+export const getSpec = (id: string, version?: number) => call<{ spec: Spec; versions: SpecVersion[] }>(`/api/sessions/${id}/spec${version ? `/${version}` : ""}`);
+export const saveSpec = (id: string, markdown: string, o: { reason?: "redirect" | "update"; note?: string } = {}) =>
+  call<{ version: number; created: boolean; spec: Spec; versions: SpecVersion[] }>(`/api/sessions/${id}/spec`, { method: "PUT", body: JSON.stringify({ markdown, ...o }) });
+export const compareSpec = (id: string, from: number, to: number) => call<SpecDiff>(`/api/sessions/${id}/spec/diff?from=${from}&to=${to}`);

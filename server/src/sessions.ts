@@ -6,11 +6,21 @@ export const STATES = ["pending", "queued", "active", "blocked", "completed"] as
 export type State = (typeof STATES)[number];
 
 export async function setState(sessionId: string, state: State, actor: string) {
-  const [s] = await sql`update sessions set state = ${state} where id = ${sessionId} returning id, board_id, state`;
+  // Build starts the first time a session goes active; from then on its spec keeps versions (S-13).
+  const [s] = await sql`update sessions set state = ${state}, started_at = coalesce(started_at, case when ${state} = 'active' then now() end)
+                        where id = ${sessionId} returning id, board_id, state`;
   if (!s) return null;
   await sql`update boards set updated_at = now() where id = ${s.board_id}`;
   const data = { session: s.id, state: s.state };
   await emit(`session:${s.id}`, "session.state", actor, data);
   await emit(`board:${s.board_id}`, "session.state", actor, data);
   return s;
+}
+
+// One session's summary for its page.
+export async function sessionSummary(sessionId: string) {
+  const [s] = await sql`select s.id, s.title, s.description, s.state, s.kind, s.started_at, s.created_at, s.board_id, b.title as board_title,
+      u.login as author, u.name as author_name, u.avatar_url as author_avatar
+    from sessions s join boards b on b.id = s.board_id join users u on u.id = s.author_id where s.id = ${sessionId}`;
+  return s ?? null;
 }

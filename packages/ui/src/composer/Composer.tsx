@@ -6,9 +6,10 @@ import { type Attachment, type LinkPreview, type Message, extOf, formatSize, fro
 import { type Editor, createEditor } from "./editor";
 import { EMOJI, emojiMatches } from "./emoji";
 
-export type Surface = "brief" | "session" | "chat" | "question" | "comment";
+export type Surface = "brief" | "spec" | "session" | "chat" | "question" | "comment";
 export const COMPOSER_SURFACES: Record<Surface, { label: string; placeholder: string; send: string }> = {
   brief: { label: "Board brief", placeholder: "Describe what this board should build. Markdown works.", send: "Send brief" },
+  spec: { label: "Session spec", placeholder: "What this session is about, exactly. Markdown works.", send: "Save spec" },
   session: { label: "Message to the session", placeholder: "Message the session's agent", send: "Send" },
   chat: { label: "Chat message", placeholder: "Message", send: "Send" },
   question: { label: "Answer", placeholder: "Answer in your own words", send: "Answer" },

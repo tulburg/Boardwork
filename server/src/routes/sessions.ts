@@ -2,7 +2,8 @@ import { sessionAccess } from "../access";
 import { sql } from "../db";
 import { modeRefuses } from "../modes";
 import { body, err, json } from "../http";
-import { setState, STATES, type State } from "../sessions";
+import { sessionSummary, setState, STATES, type State } from "../sessions";
+import { compareSpecs, editSpec, type Reason, specOf, specVersions } from "../specs";
 import type { Principal } from "../tokens";
 
 const actorOf = (p: Principal) => (p.kind === "agent" ? `agent:${p.sessionId}:${p.userId}` : p.userId);
@@ -15,4 +16,39 @@ export async function changeState(req: Request, id: string, p: Principal): Promi
   const refused = s ? modeRefuses(s.mode, s.kind, s.state, state) : null;
   if (refused) return json({ error: refused, mode: s.mode }, 409);
   return json(await setState(id, state, actorOf(p)));
+}
+
+export async function one(id: string, p: Principal) {
+  const access = await sessionAccess(p, id);
+  if (access === "none") return err(404, "no such session");
+  return json({ session: { ...(await sessionSummary(id)), access } });
+}
+
+export async function spec(id: string, p: Principal, v?: string) {
+  if ((await sessionAccess(p, id)) === "none") return err(404, "no such session");
+  const s = await specOf(id, v ? Number(v) : undefined);
+  if (!s) return err(404, "no such version");
+  return json({ spec: s, versions: await specVersions(id) });
+}
+
+export async function editSpecRoute(req: Request, id: string, p: Principal) {
+  const access = await sessionAccess(p, id);
+  if (access === "none") return err(404, "no such session");
+  if (access !== "write") return err(403, "you cannot edit this session's spec");
+  const { markdown, reason, note } = await body<{ markdown?: string; reason?: Reason; note?: string }>(req);
+  const md = String(markdown ?? "");
+  if (!md.trim()) return err(400, "the spec cannot be empty");
+  if (md.length > 200_000) return err(413, "the spec is too long");
+  const r = await editSpec(id, { markdown: md, reason, note: String(note ?? "").slice(0, 500), authorId: p.userId, byAgent: p.kind === "agent", actor: actorOf(p) });
+  if ("error" in r) return err(400, r.error);
+  return json({ ...r, spec: await specOf(id, r.version), versions: await specVersions(id) }, r.created ? 201 : 200);
+}
+
+export async function diff(req: Request, id: string, p: Principal) {
+  if ((await sessionAccess(p, id)) === "none") return err(404, "no such session");
+  const q = new URL(req.url).searchParams;
+  const from = Number(q.get("from")), to = Number(q.get("to"));
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < 1) return err(400, "compare two versions: ?from=1&to=2");
+  const d = await compareSpecs(id, from, to);
+  return d ? json(d) : err(404, "no such version");
 }
