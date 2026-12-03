@@ -1,18 +1,18 @@
-// A session's page. For now it shows the session's spec.md (S-13): the current text, every version
-// with who changed it and why, editing, and a diff between any two versions. The timeline (S-16)
+// A session's page. It shows the session's spec.md (S-13): the current text, every version with
+// who changed it and why, editing, and a diff between any two versions; and its context.md (S-14). The timeline (S-16)
 // and the session window (S-15) build on this page.
-import { Avatar, Button, Composer, Empty, Input, Markdown, Pill, Segmented, Spinner } from "@boardwork/ui";
+import { Avatar, Button, Composer, Empty, Input, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersion, compareSpec, getSession, getSpec, saveSpec } from "../api";
+import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersion, compareSpec, getContext, getSession, getSpec, saveSpec } from "../api";
 import { appLink, inDesktop } from "../desktop";
-import { linkClick } from "../nav";
+import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
 import { Topbar } from "./Topbar";
 
 const REASON_LABEL = { draft: "Draft", redirect: "Redirect", update: "Update" } as const;
 const when = (t: string) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export function SessionHead({ session }: { session: SessionSummary }) {
+export function SessionHead({ session, children }: { session: SessionSummary; children?: React.ReactNode }) {
   return (
     <div className="board-head session-head">
       <a className="crumb" href={`/board/${session.board_id}`} onClick={linkClick}>{session.board_title}</a>
@@ -23,6 +23,7 @@ export function SessionHead({ session }: { session: SessionSummary }) {
         <span className="sp" />
         <span className="author"><Avatar name={session.author_name ?? session.author} src={session.author_avatar} size={20} />{session.author_name ?? session.author}</span>
       </div>
+      {children}
     </div>
   );
 }
@@ -102,7 +103,36 @@ export function SpecEditor({ spec, started, onSave, onCancel }: { spec: Spec; st
   );
 }
 
-export function SessionPage({ me, id }: { me?: Me | null; id: string }) {
+export type SessionTab = "spec" | "context";
+
+// context.md as the session keeps it, refreshed whenever the session records something.
+export function ContextView({ markdown, entries }: { markdown: string; entries: number }) {
+  return (
+    <section className="brief-main context-view" data-entries={entries}>
+      <div className="brief-bar">
+        <span className="bw-mono">context.md</span>
+        <span className="note">{`${entries === 1 ? "1 entry" : `${entries} entries`}, updated as the session works`}</span>
+      </div>
+      <Markdown source={markdown} />
+    </section>
+  );
+}
+
+function ContextTab({ id }: { id: string }) {
+  const [c, setC] = useState<{ markdown: string; entries: unknown[] } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const load = () => getContext(id).then(setC, (e) => setError(e.message));
+    load();
+    const rt = realtime((e) => { if (e.type === "session.context" || e.type === "session.state") load(); });
+    rt.join(`session:${id}`);
+    return () => rt.close();
+  }, [id]);
+  if (error) return <Empty title="Could not load context.md">{error}</Empty>;
+  return c ? <ContextView markdown={c.markdown} entries={c.entries.length} /> : <Spinner />;
+}
+
+export function SessionPage({ me, id, tab = "spec" }: { me?: Me | null; id: string; tab?: SessionTab }) {
   const [session, setSession] = useState<SessionSummary | null>(null);
   const [data, setData] = useState<{ spec: Spec; versions: SpecVersion[] } | null>(null);
   const [old, setOld] = useState<Spec | null>(null);
@@ -132,9 +162,11 @@ export function SessionPage({ me, id }: { me?: Me | null; id: string }) {
   return (
     <div className="app" data-route={`session/${id}`}>
       {top}
-      <SessionHead session={session} />
+      <SessionHead session={session}>
+        <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "spec" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "spec", label: "Spec" }, { id: "context", label: "Context" }]} />
+      </SessionHead>
       <main className="board-body">
-        <div className="brief-page">
+        {tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
           <section className="brief-main">
             <div className="brief-bar">
               <span className="bw-mono">spec.md</span>
@@ -156,7 +188,7 @@ export function SessionPage({ me, id }: { me?: Me | null; id: string }) {
           </section>
           <SpecVersions versions={data.versions} viewing={shown.version} compare={compare} onCompare={(c) => (setEdit(false), setCompare(c))}
             onView={(v) => (v === data.spec.version ? setOld(null) : getSpec(id, v).then((d) => setOld(d.spec)), setEdit(false))} />
-        </div>
+        </div>}
       </main>
     </div>
   );

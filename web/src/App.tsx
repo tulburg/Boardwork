@@ -3,7 +3,6 @@
 import { Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
 import { ApiError, type Me, getMe } from "./api";
-import { route } from "./desktop";
 import { onNavigate } from "./nav";
 import { Dashboard } from "./pages/Dashboard";
 import { BoardPage, type BoardTab } from "./pages/BoardPages";
@@ -39,12 +38,12 @@ export function App({ path: fixed }: { path?: string }) {
   const me = useMe();
   if (path === "/ui" || path === "/ui/") return <Reference />;
   const b = /^\/board\/([\w-]+)(?:\/(brief|settings))?\/?$/.exec(path);
-  const r = route(path);
   if (me === undefined) return <div className="app-loading"><Spinner size={16} /></div>;
   const join = /^\/join\/([\w-]+)\/?$/.exec(path);
   if (me === null || path === "/signin") return <SignIn back={join ? path : undefined} />;
   if (join) return <JoinPage me={me} token={join[1]!} />;
-  if (r?.kind === "session") return <SessionPage me={me} id={r.id} />;
+  const sp = /^\/session\/([\w-]+)(?:\/(context))?\/?$/.exec(path);
+  if (sp) return <SessionPage me={me} id={sp[1]!} tab={sp[2] === "context" ? "context" : "spec"} />;
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;
   if (path === "/new") return <NewBoard me={me} />;
   return <Dashboard me={me} />;

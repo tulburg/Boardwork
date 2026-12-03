@@ -3,6 +3,7 @@ import { sql } from "./db";
 import { caller, err, json } from "./http";
 import * as auth from "./routes/auth";
 import * as boards from "./routes/boards";
+import * as context from "./routes/context";
 import * as sessions from "./routes/sessions";
 import * as sharing from "./routes/sharing";
 import * as tokens from "./routes/tokens";
@@ -45,6 +46,9 @@ const api: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/sessions\/([\w-]+)\/spec\/diff$/, (r, [id], p) => sessions.diff(r, id!, p)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/spec\/(\d+)$/, (_r, [id, v], p) => sessions.spec(id!, p, v)],
   ["PUT", /^\/api\/sessions\/([\w-]+)\/spec$/, (r, [id], p) => sessions.editSpecRoute(r, id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/context$/, (_r, [id], p) => context.read(id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/context\.md$/, (_r, [id], p) => context.readMarkdown(id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/context$/, (r, [id], p) => context.add(r, id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];
 

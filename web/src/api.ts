@@ -116,3 +116,7 @@ export const getSpec = (id: string, version?: number) => call<{ spec: Spec; vers
 export const saveSpec = (id: string, markdown: string, o: { reason?: "redirect" | "update"; note?: string } = {}) =>
   call<{ version: number; created: boolean; spec: Spec; versions: SpecVersion[] }>(`/api/sessions/${id}/spec`, { method: "PUT", body: JSON.stringify({ markdown, ...o }) });
 export const compareSpec = (id: string, from: number, to: number) => call<SpecDiff>(`/api/sessions/${id}/spec/diff?from=${from}&to=${to}`);
+
+// A session's context.md (S-14).
+export type ContextEntry = { id: string; kind: "file" | "decision" | "document" | "output" | "state"; text: string; ref: string; actor: string; created_at: string };
+export const getContext = (id: string) => call<{ markdown: string; entries: ContextEntry[] }>(`/api/sessions/${id}/context`);

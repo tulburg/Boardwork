@@ -106,6 +106,8 @@ cookie only from the web app's origin (`WEB_URL`).
 | `GET /api/sessions/<id>/spec[/<version>]` | The session's spec.md (latest or one version) and every version with author, reason and note |
 | `PUT /api/sessions/<id>/spec` | `{ markdown, reason?, note? }`. Before build starts (the first move to active) it replaces the draft; after, it saves a new version and needs `reason`: `redirect` or `update` |
 | `GET /api/sessions/<id>/spec/diff?from=1&to=2` | A line diff between two versions |
+| `POST /api/sessions/<id>/context` | `{ kind, text, ref? }` records a `file` edited (ref: its path), `decision`, attached `document`, `output` file or `state` note. Members and the session's agent |
+| `GET /api/sessions/<id>/context`, `/context.md` | The session's context.md: files edited, decisions, attached documents, output files, current state. An agent working another session can read it once the session is completed, on a board its author can open |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |
