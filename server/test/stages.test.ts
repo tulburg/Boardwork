@@ -164,3 +164,20 @@ test("choice and multi questions carry options, and answers must pick from them"
   const after = (await api(base, `/api/boards/${b}/sessions`, { token: u.token })).data.sessions.find((s: any) => s.id === card.id);
   expect(after.questions).toEqual([]);
 });
+
+// Agents do what they are told: after Build, every answer the agent reads says to build it.
+test("after Build the inbox opens with what to do, tells a polling agent to listen, and start gives the steps", async () => {
+  const { u, agent, b, draft } = await boardOf();
+  const r = await draft([{ key: "a", title: "Cart page", ...complete, stage: "review" }]);
+  const id = r.data.stages[0].id;
+  await api(base, `/api/sessions/${id}/build`, { method: "POST", token: u.token });
+  const box = await api(base, "/api/agent/inbox", { token: agent });
+  expect(Object.keys(box.data)[0]).toBe("do");
+  expect(box.data.do[0]).toStartWith(`Build "Cart page" (session ${id}) now`);
+  expect(box.data.listen).toContain("Remove any loop, timer, schedule or automation");
+  const card = (await api(base, `/api/boards/${b}/sessions`, { token: u.token })).data.sessions[0];
+  expect(card.owner_agent).toEqual({ name: "Claude Code", listening: false });
+  const start = await api(base, `/api/agent/sessions/${id}/start`, { method: "POST", token: agent });
+  expect(start.data.next[0]).toContain("/api/rules");
+  expect(start.data.next.join(" ")).toContain('{"state": "active"}');
+});

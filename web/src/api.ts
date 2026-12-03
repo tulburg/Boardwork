@@ -164,6 +164,7 @@ export type BoardSession = {
   stage?: Stage; acceptance?: string[]; requirements?: Requirement[]; owner_id?: string | null; owner?: string | null; owner_name?: string | null; owner_avatar?: string | null;
   question?: { text: string; target: "author" | "supervisor" | "watchers" } | null; questions?: OpenQuestion[];
   // S-15: where the work is, as the agent reports it.
+  owner_agent?: { name: string; listening: boolean } | null;
   branch?: string | null; diff_added?: number | null; diff_removed?: number | null; pr_url?: string | null; pr_number?: number | null;
   steps?: { text: string; done: boolean }[]; watchers?: Watcher[]; agents?: RunningAgent[]; last_activity?: string | null;
 };

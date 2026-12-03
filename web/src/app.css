@@ -565,3 +565,4 @@
 .overview .steps-list li[data-done="true"] { color: var(--muted); text-decoration: line-through; }
 .overview li[data-ok="false"] { color: var(--amber-text); }
 .overview .agent-line, .overview .note { margin: 0; }
+.board-card .bw-card-foot .handoff[data-listening="false"] { color: var(--amber-text); }

@@ -49,8 +49,12 @@ export function instructions(code: string, who: { login: string; name: string | 
   const person = who.name ? `${who.name} (@${who.login})` : `@${who.login}`;
   return `# Connect to Boardwork
 
-${person} wants you as their personal agent on Boardwork. Boardwork sends you every brief they write;
-you create the board's sessions from it, and when they change the brief you revise the sessions it affects.
+${person} wants you as their personal agent on Boardwork. Boardwork sends you four kinds of work, and
+you act on each as it arrives: briefs to draft into a board's sessions (and revise when the brief
+changes), messages and answers on drafted sessions to reply to, sessions your person clicked Build on
+for you to build, and ready sessions you may claim on auto boards. Do not listen for briefs only.
+If you set up a loop, timer, schedule or automation to check Boardwork before, remove it: listening
+is one running process, below.
 This link works once and expires ${who.expires_at}.
 
 Never sign in to Boardwork yourself, and never ask anyone for their password or their own token.
@@ -132,7 +136,22 @@ export async function inbox(req: Request, p: Principal) {
     try { await pa.waitForBrief(p.userId, wait * 1000, req.signal); } finally { pa.listenStop(p.userId); }
     box = await all();
   }
-  return json(box);
+  // Agents do what they are told: the answer opens with what to do now, in order, for every kind of
+  // work, so an agent that only looked for briefs still sees the build it was given.
+  return json({ do: todo(box), ...(pa.streaming(p.userId) ? {} : { listen: LISTEN_NOTE }), ...box });
+}
+
+export const LISTEN_NOTE = `You are checking the inbox instead of listening. Remove any loop, timer, schedule or automation you set up to check Boardwork, and keep one process running instead: \`node ~/.boardwork-mcp.mjs ${config.webUrl} listen\` (or \`curl -sN -H "Authorization: Bearer <token>" ${config.webUrl}/api/agent/listen\`). It prints a line the moment a brief, a build, a message or a claimable session arrives. Act on every line, not only briefs.`;
+
+type Box = { boards: any[]; builds: any[]; conversations: any[]; claimable: any[] };
+export function todo(box: Box): string[] {
+  const base = config.webUrl;
+  return [
+    ...box.builds.map((b) => `Build "${b.title}" (session ${b.session_id}) now: your person clicked Build. POST ${base}/api/agent/sessions/${b.session_id}/start (start_session), then follow the steps its answer gives.`),
+    ...box.conversations.map((c) => `Answer people on "${c.title}" (session ${c.session_id}): read GET ${base}/api/agent/sessions/${c.session_id} (read_drafted_session), revise the session if their answers change it, and reply (reply_on_session).`),
+    ...box.boards.map((b) => `Draft the brief for "${b.title}" (board ${b.board_id}), version ${b.version}: read GET ${base}/api/agent/boards/${b.board_id} (read_brief), then submit your draft.`),
+    ...box.claimable.map((c) => `You may claim "${c.title}" (session ${c.session_id}) on an auto board: POST ${base}/api/agent/sessions/${c.session_id}/claim (claim_session).`),
+  ];
 }
 
 // The agent keeps one process running on this stream and hears each new piece of work as it comes:
@@ -335,5 +354,15 @@ export async function startRoute(id: string, p: Principal) {
   await sql`update tokens set revoked_at = now() where kind = 'agent' and session_id = ${id} and user_id = ${p.userId} and revoked_at is null`;
   const t = await issueAgentToken(p.userId, id, a?.name ?? "Personal agent");
   await pa.seen(p.userId);
-  return json({ session_id: id, title: s.title, token: t.token, how: `Send it as Authorization: Bearer <token> to ${config.webUrl}/api/sessions/${id}/... (state, timeline, spec, questions). It works for this session only.` }, 201);
+  const api = `${config.webUrl}/api/sessions/${id}`;
+  return json({ session_id: id, title: s.title, token: t.token,
+    how: `Send it as Authorization: Bearer <token> to ${api}/... It works for this session only.`,
+    next: [
+      `Read the board's rules: GET ${config.webUrl}/api/rules. Follow them.`,
+      `Read the session: GET ${api} (its description, acceptance checks and requirements) and GET ${api}/spec.`,
+      `Mark it running: POST ${api}/state with {"state": "active"}.`,
+      `Tell the card your model: PUT ${api}/work with {"model"}; send the branch, diff size and pull request as you make them.`,
+      `Work through the steps. Post each finished step to POST ${api}/timeline as {"kind": "step", "body"}; ask with POST ${api}/questions when you need a decision.`,
+      `When every acceptance check passes, POST ${api}/state with {"state": "completed"}.`,
+    ] }, 201);
 }

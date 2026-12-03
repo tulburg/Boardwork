@@ -62,6 +62,9 @@ export function subscribe(userId: string, fn: () => void) {
   return () => { set.delete(fn); if (!set.size) streams.delete(userId); };
 }
 
+// Whether the agent holds the listen stream right now (rather than polling the inbox).
+export const streaming = (userId: string) => (streams.get(userId)?.size ?? 0) > 0;
+
 const wake = (userId: string) => {
   for (const w of [...(waiters.get(userId) ?? [])]) w();
   for (const f of [...(streams.get(userId) ?? [])]) f();

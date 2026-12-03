@@ -119,10 +119,12 @@ const TOOLS = [
         const w = Math.min(55, Math.max(0, Math.ceil((until - Date.now()) / 1000)));
         const r = await asPersonal(`/api/agent/inbox?wait=${w}`);
         const out = [];
+        if (r.do?.length) out.push("Do these now, in order:", ...r.do.map((d, i) => `${i + 1}. ${d}`), "");
         if (r.boards.length) out.push("Briefs to draft (read_brief, then submit_draft):", ...r.boards.map((b) => `- ${b.title} (board ${b.board_id}): brief version ${b.version}${b.drafted_version ? `, you drafted version ${b.drafted_version}` : ", not drafted yet"}`));
         if (r.conversations?.length) out.push("Conversations on drafted sessions (read_drafted_session, then reply_on_session):", ...r.conversations.map((c) => `- ${c.title} (session ${c.session_id})`));
         if (r.builds?.length) out.push("Sessions to build (start_session):", ...r.builds.map((c) => `- ${c.title} (session ${c.session_id}, ${c.state})`));
         if (out.length) {
+          if (r.listen) out.push("", r.listen);
           if (r.claimable?.length) out.push("Ready to claim on auto boards (claim_session):", ...r.claimable.map((c) => `- ${c.title} (session ${c.session_id})`));
           return out.join("\n");
         }
@@ -192,7 +194,8 @@ const TOOLS = [
       state = { personal: state.personal, token: r.token, session_id: r.session_id };
       save();
       const rules = await call("/api/rules", { text: true });
-      return `Working session ${r.session_id}: ${r.title}. Move it to active when you start. These are the board's rules of engagement; follow them:\n\n${rules}`;
+      const next = (r.next || []).map((n, i) => `${i + 1}. ${n}`).join("\n");
+      return `Working session ${r.session_id}: ${r.title}. Do these now, in order (the tools state, read_session, report_work, post, ask wrap the calls):\n${next}\n\nThese are the board's rules of engagement; follow them:\n\n${rules}`;
     },
   },
   {

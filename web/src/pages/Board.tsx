@@ -152,6 +152,15 @@ function LinkChip({ label, s, ctx, arrow }: { label: string; s: BoardSession; ct
   );
 }
 
+// After Build, the session waits for its owner's agent to start it; say whether that agent can hear.
+export function queuedNote(s: BoardSession, waits: string[]): string {
+  if (waits.length) return `Starts after ${waits.join(", ")}`;
+  const a = s.owner_agent;
+  if (!a) return s.owner_id ? "Waiting for its owner to connect an agent" : "Starts when an agent is free";
+  if ((s.agents ?? []).length) return `${a.name} has it and is starting`;
+  return a.listening ? `Sent to ${a.name}, waiting for it to start` : `Sent to ${a.name}. It is not listening right now, so it starts when it next runs its listener`;
+}
+
 // S-15: the branch with its diff size, and the pull request, as the agent reports them.
 export function WorkChips({ s }: { s: BoardSession }) {
   if (!s.branch && !s.pr_url) return null;
@@ -256,7 +265,7 @@ export function SessionCard({ s, ctx }: { s: BoardSession; ctx: CardCtx }) {
         )}
         {s.state === "queued" && (
           <>
-            <span>{pendingWaits.length ? `Starts after ${pendingWaits.map((w) => ids.get(w.id)).join(", ")}` : "Starts when an agent is free"}</span>
+            <span className="handoff" data-listening={s.owner_agent?.listening}>{queuedNote(s, pendingWaits.map((w) => ids.get(w.id)!))}</span>
             <span className="sp" />
             <a className="bw-btn sm" href={`/session/${s.id}`} onClick={linkClick}>Open session</a>
           </>

@@ -194,12 +194,16 @@ export async function ofBoard(id: string, p: Principal) {
       coalesce((select json_agg(json_build_object('id', w.id, 'login', w.login, 'name', w.name, 'avatar_url', w.avatar_url) order by sw.created_at)
         from session_watchers sw join users w on w.id = sw.user_id where sw.session_id = s.id), '[]') as watchers,
       (select max(created_at) from timeline_entries where session_id = s.id) as last_activity,
-      s.branch, s.diff_added, s.diff_removed, s.pr_url, s.pr_number
+      s.branch, s.diff_added, s.diff_removed, s.pr_url, s.pr_number,
+      (select pa.name from personal_agents pa where pa.user_id = s.assignee_id) as owner_agent_name
     from sessions s join users u on u.id = s.author_id left join users o on o.id = s.assignee_id where s.board_id = ${id}
     order by (s.state = 'blocked') desc, s.created_at`;
   for (const r of rows) {
     // S-21: who works each session: its author (above) and its running agents.
     r.agents = await agentsOf(r.id);
+    // A built session waits for its owner's agent: the card says whether it is listening.
+    r.owner_agent = r.owner_agent_name ? { name: r.owner_agent_name, listening: (await import("../personal")).isListening(r.owner_id) } : null;
+    delete r.owner_agent_name;
     const todo = Array.isArray(r.todo) ? r.todo : null;
     r.steps = todo ? todo.map((t: any) => ({ text: String(t.text ?? ""), done: !!t.done })) : r.step_entries.map((t: any) => ({ text: t.text, done: t.done !== false }));
     delete r.todo;
