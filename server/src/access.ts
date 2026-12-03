@@ -12,11 +12,15 @@ export async function boardRole(userId: string, boardId: string): Promise<string
 
 const fromRole = (role: string | null): Access => (role === "owner" || role === "member" ? "write" : role === "watcher" ? "read" : "none");
 
+// Board members get their role's access; someone who opened a session share link (S-18) reads it.
 export async function sessionAccess(p: Principal, sessionId: string): Promise<Access> {
   if (p.kind === "agent" && p.sessionId !== sessionId) return "none";
   const [s] = await sql`select board_id from sessions where id = ${sessionId}`;
   if (!s) return "none";
-  return fromRole(await boardRole(p.userId, s.board_id));
+  const a = fromRole(await boardRole(p.userId, s.board_id));
+  if (a !== "none" || p.kind === "agent") return a;
+  const [x] = await sql`select 1 from session_access where session_id = ${sessionId} and user_id = ${p.userId}`;
+  return x ? "read" : "none";
 }
 
 export async function boardAccess(p: Principal, boardId: string): Promise<Access> {

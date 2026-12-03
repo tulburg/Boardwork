@@ -1,6 +1,7 @@
 import { boardAccess } from "../access";
 import { boardsFor, createBoard, titleFromBrief } from "../boards";
 import { briefOf, checkAttachments, handOff, saveBrief, versionsOf } from "../briefs";
+import { config } from "../config";
 import { sql } from "../db";
 import { emit } from "../events";
 import { body, err, json } from "../http";
@@ -63,19 +64,25 @@ export async function editBrief(req: Request, id: string, p: Principal) {
 
 export async function settings(id: string, p: Principal) {
   if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
-  const [s] = await sql`select build_mode, visibility, draft_state from boards where id = ${id}`;
-  return json({ settings: s });
+  const [s] = await sql`select build_mode, visibility, draft_state, session_privacy from boards where id = ${id}`;
+  return json({ settings: { ...s, system_session_privacy: config.sessionPrivacy } });
 }
 
 export async function changeSettings(req: Request, id: string, p: Principal) {
   if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
   const [owner] = await sql`select 1 from board_members where board_id = ${id} and user_id = ${p.userId} and role = 'owner'`;
   if (!owner || p.kind !== "user") return err(403, "only the board's owner changes its settings");
-  const { build_mode } = await body<{ build_mode?: Mode }>(req);
-  if (!build_mode || !MODES.includes(build_mode)) return err(400, "build_mode must be approval or auto");
-  const [s] = await sql`update boards set build_mode = ${build_mode}, updated_at = now() where id = ${id} returning build_mode, visibility, draft_state`;
-  await emit(`board:${id}`, "board.settings", p.userId, { build_mode });
-  return json({ settings: s });
+  const b = await body<{ build_mode?: Mode; session_privacy?: "unrestricted" | "restricted" | null }>(req);
+  if (b.build_mode === undefined && b.session_privacy === undefined) return err(400, "change build_mode or session_privacy");
+  if (b.build_mode !== undefined && !MODES.includes(b.build_mode)) return err(400, "build_mode must be approval or auto");
+  if (b.session_privacy !== undefined && b.session_privacy !== null && !["unrestricted", "restricted"].includes(b.session_privacy)) return err(400, "session_privacy must be unrestricted, restricted or null (the system rule)");
+  const [cur] = await sql`select build_mode, session_privacy from boards where id = ${id}`;
+  const build_mode = b.build_mode ?? cur.build_mode;
+  const session_privacy = b.session_privacy === undefined ? cur.session_privacy : b.session_privacy;
+  const [s] = await sql`update boards set build_mode = ${build_mode}, session_privacy = ${session_privacy}, updated_at = now() where id = ${id}
+                        returning build_mode, visibility, draft_state, session_privacy`;
+  await emit(`board:${id}`, "board.settings", p.userId, { build_mode, session_privacy });
+  return json({ settings: { ...s, system_session_privacy: config.sessionPrivacy } });
 }
 
 // Owners and members switch the mode (S-10); watchers and agents cannot.

@@ -1,6 +1,6 @@
 // A board's pages (S-8): its home (the board view comes with S-15), its brief with versions, and
 // its settings. They share a header with the board's title and tabs.
-import { Attachments, Button, Composer, Empty, Markdown, Pill, Spinner, Tabs } from "@boardwork/ui";
+import { Attachments, Button, Composer, Empty, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
 import { type BoardMode, type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, getBoard, getBoardSessions, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
 import { appLink, inDesktop } from "../desktop";
@@ -186,6 +186,14 @@ export function SettingsView({ settings, canChange, onChange, saving, children }
         <h2>Visibility</h2>
         <p className="current" data-visibility={settings.visibility}>Private: only the board's members, and people with a share link, can see it.</p>
       </section>
+      <section>
+        <h2>Session privacy</h2>
+        <p className="current" data-session-privacy={settings.session_privacy ?? "inherit"}>{`New sessions are ${(settings.session_privacy ?? settings.system_session_privacy ?? "unrestricted")}${settings.session_privacy ? "" : " (the system rule)"}. A session's author can change its own.`}</p>
+        {canChange && (
+          <Segmented<"inherit" | "unrestricted" | "restricted"> options={[{ id: "inherit", label: "System rule" }, { id: "unrestricted", label: "Unrestricted" }, { id: "restricted", label: "Restricted" }]}
+            value={settings.session_privacy ?? "inherit"} onChange={(v) => onChange?.({ ...settings, session_privacy: v === "inherit" ? null : v })} />
+        )}
+      </section>
       {children}
       <section>
         <h2>Drafting</h2>
@@ -206,7 +214,7 @@ function SettingsPage({ board }: { board: BoardSummary }) {
       <SettingsView settings={s} canChange={board.role === "owner"} saving={saving} onChange={async (next) => {
         setSaving(true);
         setError("");
-        try { setS(await saveSettings(board.id, { build_mode: next.build_mode })); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
+        try { setS(await saveSettings(board.id, next.session_privacy !== s.session_privacy ? { session_privacy: next.session_privacy ?? null } : { build_mode: next.build_mode })); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
       }}>
         <SharingSection board={board} />
       </SettingsView>

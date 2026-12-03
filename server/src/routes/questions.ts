@@ -2,6 +2,7 @@
 import { sessionAccess } from "../access";
 import { sql } from "../db";
 import { body, err, json } from "../http";
+import { canCommunicate } from "../privacy";
 import { answer, ask, questionById, questionsOf, TARGETS, type Target } from "../questions";
 import type { Principal } from "../tokens";
 
@@ -26,7 +27,8 @@ export async function list(id: string, p: Principal) {
   const access = await sessionAccess(p, id);
   if (access === "none") return err(404, "no such session");
   const qs = await questionsOf(id);
-  return json({ questions: qs.map((q) => ({ ...q, can_answer: q.answer == null && p.kind === "user" && (!q.decision || access === "write") })) });
+  const talk = await canCommunicate(p, id);
+  return json({ questions: qs.map((q) => ({ ...q, can_answer: q.answer == null && p.kind === "user" && (!q.decision || talk) })) });
 }
 
 // Decision questions need access to the session; other blockers are open to every viewer.
@@ -35,7 +37,8 @@ export async function answerRoute(req: Request, qid: string, p: Principal) {
   const access = q ? await sessionAccess(p, q.session_id) : "none";
   if (!q || access === "none") return err(404, "no such question");
   if (p.kind !== "user") return err(403, "people answer questions");
-  if (q.decision && access !== "write") return err(403, "only people with access to this session answer its decisions");
+  // Answering a decision is talking to the agent, so S-18's privacy applies to it.
+  if (q.decision && !(await canCommunicate(p, q.session_id))) return err(403, "only people with access to this session answer its decisions");
   if (q.answer != null) return err(409, "this question is already answered");
   const { answer: text } = await body<{ answer?: string }>(req);
   const a = String(text ?? "").trim();

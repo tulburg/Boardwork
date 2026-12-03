@@ -8,13 +8,14 @@ import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersio
 import { appLink, inDesktop } from "../desktop";
 import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
+import { messageOff, PrivacyBadge, SessionSharing } from "./SessionSharing";
 import { TimelineTab } from "./Timeline";
 import { Topbar } from "./Topbar";
 
 const REASON_LABEL = { draft: "Draft", redirect: "Redirect", update: "Update" } as const;
 const when = (t: string) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export function SessionHead({ session, children }: { session: SessionSummary; children?: React.ReactNode }) {
+export function SessionHead({ session, children, onShare }: { session: SessionSummary; children?: React.ReactNode; onShare?: () => void }) {
   return (
     <div className="board-head session-head">
       <a className="crumb" href={`/board/${session.board_id}`} onClick={linkClick}>{session.board_title}</a>
@@ -22,7 +23,9 @@ export function SessionHead({ session, children }: { session: SessionSummary; ch
         <h1>{session.title}</h1>
         <Pill state={session.state} />
         {session.kind === "design" && <Pill state="design">Design</Pill>}
+        {session.privacy && <PrivacyBadge privacy={session.privacy} from={session.privacy_from ?? "system"} />}
         <span className="sp" />
+        {onShare && session.access === "write" && <Button size="sm" onClick={onShare}>{session.can_manage ? "Share" : "Privacy"}</Button>}
         <span className="author"><Avatar name={session.author_name ?? session.author} src={session.author_avatar} size={20} />{session.author_name ?? session.author}</span>
       </div>
       {children}
@@ -142,13 +145,14 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
   const [diff, setDiff] = useState<SpecDiff | null>(null);
   const [edit, setEdit] = useState(false);
   const [error, setError] = useState("");
+  const [sharing, setSharing] = useState(false);
   const load = () => getSpec(id).then(setData, (e) => setError(e.message));
   useEffect(() => {
     getSession(id).then(setSession, (e) => setError(e.message));
     load();
     const rt = realtime((e) => {
       if (e.type === "session.spec") load();
-      if (e.type === "session.state") getSession(id).then(setSession, () => {});
+      if (e.type === "session.state" || e.type === "session.privacy") getSession(id).then(setSession, () => {});
     });
     rt.join(`session:${id}`);
     return () => rt.close();
@@ -164,11 +168,11 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
   return (
     <div className="app" data-route={`session/${id}`}>
       {top}
-      <SessionHead session={session}>
+      <SessionHead session={session} onShare={() => setSharing(true)}>
         <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }]} />
       </SessionHead>
       <main className="board-body">
-        {tab === "timeline" ? <TimelineTab id={id} access={session.access} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
+        {tab === "timeline" ? <TimelineTab id={id} access={session.access} off={messageOff(session)} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
           <section className="brief-main">
             <div className="brief-bar">
               <span className="bw-mono">spec.md</span>
@@ -192,6 +196,7 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
             onView={(v) => (v === data.spec.version ? setOld(null) : getSpec(id, v).then((d) => setOld(d.spec)), setEdit(false))} />
         </div>}
       </main>
+      {sharing && <SessionSharing session={session} onClose={() => (setSharing(false), getSession(id).then(setSession, () => {}))} />}
     </div>
   );
 }

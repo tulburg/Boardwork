@@ -4,6 +4,7 @@ import { caller, err, json } from "./http";
 import * as auth from "./routes/auth";
 import * as boards from "./routes/boards";
 import * as context from "./routes/context";
+import * as privacy from "./routes/privacy";
 import * as questions from "./routes/questions";
 import * as sessions from "./routes/sessions";
 import * as sharing from "./routes/sharing";
@@ -57,6 +58,14 @@ const api: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/sessions\/([\w-]+)\/questions$/, (r, [id], p) => questions.create(r, id!, p)],
   ["POST", /^\/api\/questions\/([\w-]+)\/answer$/, (r, [id], p) => questions.answerRoute(r, id!, p)],
   ["GET", /^\/api\/boards\/([\w-]+)\/sessions$/, (_r, [id], p) => sessions.ofBoard(id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/privacy$/, (_r, [id], p) => privacy.get(id!, p)],
+  ["PUT", /^\/api\/sessions\/([\w-]+)\/privacy$/, (r, [id], p) => privacy.setPrivacy(r, id!, p)],
+  ["PUT", /^\/api\/sessions\/([\w-]+)\/permits$/, (r, [id], p) => privacy.setPermits(r, id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/links$/, (_r, [id], p) => privacy.listLinks(id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/links$/, (r, [id], p) => privacy.createLink(r, id!, p)],
+  ["DELETE", /^\/api\/sessions\/([\w-]+)\/links\/([\w-]+)$/, (_r, [id, l], p) => privacy.revokeLink(id!, l!, p)],
+  ["GET", /^\/api\/session-links\/([\w-]+)$/, (_r, [t], p) => privacy.preview(t!, p)],
+  ["POST", /^\/api\/session-links\/([\w-]+)\/join$/, (_r, [t], p) => privacy.join(t!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];
 

@@ -9,6 +9,7 @@ import { BoardPage, type BoardTab } from "./pages/BoardPages";
 import { NewBoard } from "./pages/NewBoard";
 import { JoinPage } from "./pages/Sharing";
 import { SessionPage, type SessionTab } from "./pages/Session";
+import { SharePage } from "./pages/SessionSharing";
 import { SignIn } from "./pages/SignIn";
 import { Reference } from "./Reference";
 
@@ -40,8 +41,10 @@ export function App({ path: fixed }: { path?: string }) {
   const b = /^\/board\/([\w-]+)(?:\/(brief|settings))?\/?$/.exec(path);
   if (me === undefined) return <div className="app-loading"><Spinner size={16} /></div>;
   const join = /^\/join\/([\w-]+)\/?$/.exec(path);
-  if (me === null || path === "/signin") return <SignIn back={join ? path : undefined} />;
+  const share = /^\/share\/([\w-]+)\/?$/.exec(path);
+  if (me === null || path === "/signin") return <SignIn back={join || share ? path : undefined} />;
   if (join) return <JoinPage me={me} token={join[1]!} />;
+  if (share) return <SharePage me={me} token={share[1]!} />;
   const sp = /^\/session\/([\w-]+)(?:\/(spec|context))?\/?$/.exec(path);
   if (sp) return <SessionPage me={me} id={sp[1]!} tab={(sp[2] as SessionTab | undefined) ?? "timeline"} />;
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;

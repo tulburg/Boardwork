@@ -1,6 +1,7 @@
 // The secure socket layer (S-2). Clients connect to /ws over TLS with a token, join board and
 // session rooms they have access to, replay what they missed, and see who else is there.
 import type { Server, ServerWebSocket } from "bun";
+import { canCommunicate } from "./privacy";
 import { roomAccess } from "./access";
 import { config } from "./config";
 import { cookies } from "./http";
@@ -83,7 +84,9 @@ export function handlers(getServer: () => Server<Conn>) {
         const room = String(msg.room ?? "");
         if (!rooms.has(room)) return send(ws, { op: "error", room, error: "join first" });
         if (!EVENT_TYPES.includes(msg.type) || msg.type === "presence") return send(ws, { op: "error", error: "unknown type" });
-        if ((await roomAccess(p, room)) !== "write") return send(ws, { op: "error", room, error: "read only" });
+        // In a session room, chat and answers go to the live agent: S-18's privacy decides who may.
+        const talks = room.startsWith("session:") && (msg.type === "chat.message" || msg.type === "question") && p.kind === "user";
+        if (talks ? !(await canCommunicate(p, room.slice(8))) : (await roomAccess(p, room)) !== "write") return send(ws, { op: "error", room, error: "read only" });
         await emit(room, msg.type as EventType, who(p).id, msg.data ?? {});
       }
     },

@@ -12,13 +12,14 @@ fn web_url() -> String {
     std::env::var("BOARDWORK_WEB_URL").unwrap_or_else(|_| "http://localhost:3000".into())
 }
 
-// boardwork://session/<id> and boardwork://board/<id> become /session/<id> and /board/<id>.
+// boardwork://session/<id>, boardwork://board/<id> and boardwork://share/<token> (a session share
+// link, S-18) become /session/<id>, /board/<id> and /share/<token>.
 fn web_path(link: &url::Url) -> Option<String> {
     let kind = link.host_str()?;
     let id = link.path().trim_start_matches('/');
     let ok = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
     match kind {
-        "session" | "board" if ok => Some(format!("/{kind}/{id}")),
+        "session" | "board" | "share" if ok => Some(format!("/{kind}/{id}")),
         _ => None,
     }
 }
@@ -96,4 +97,19 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running the Boardwork desktop app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::web_path;
+    fn path(s: &str) -> Option<String> { web_path(&url::Url::parse(s).unwrap()) }
+    #[test]
+    fn links_become_web_paths() {
+        assert_eq!(path("boardwork://session/s_1").as_deref(), Some("/session/s_1"));
+        assert_eq!(path("boardwork://board/b-2").as_deref(), Some("/board/b-2"));
+        assert_eq!(path("boardwork://share/bws_x-Y_z").as_deref(), Some("/share/bws_x-Y_z"));
+        assert_eq!(path("boardwork://share/a%2Fb"), None);
+        assert_eq!(path("boardwork://share/a/b"), None);
+        assert_eq!(path("boardwork://elsewhere/x"), None);
+    }
 }

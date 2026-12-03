@@ -37,11 +37,12 @@ export function MessageEvent({ e }: { e: TimelineEntry }) {
 }
 
 // What the viewer may do: write access answers decisions; any signed-in viewer answers blockers.
-export type Viewer = { access: "read" | "write" };
+export type Viewer = { access: "read" | "write"; talk?: boolean };
 const TARGET = { author: "the author", supervisor: "the supervisor", watchers: "the watchers" } as const;
 
+// talk: whether the viewer may talk to the agent (S-18), which decision answers need.
 export function canAnswer(e: TimelineEntry, viewer?: Viewer) {
-  return !!viewer && e.data?.answer == null && !!e.data?.question_id && (!e.data?.decision || viewer.access === "write");
+  return !!viewer && e.data?.answer == null && !!e.data?.question_id && (!e.data?.decision || (viewer.talk ?? viewer.access === "write"));
 }
 
 function AnswerBox({ e }: { e: TimelineEntry }) {
@@ -134,8 +135,8 @@ export function merge(list: TimelineEntry[], e: TimelineEntry): TimelineEntry[] 
   return [...list, e];
 }
 
-export function TimelineTab({ id, access }: { id: string; access: Viewer["access"] }) {
-  const canPost = access === "write";
+// off: why the viewer cannot message the agent (S-18), shown in place of the message box.
+export function TimelineTab({ id, access, off }: { id: string; access: Viewer["access"]; off?: string }) {
   const [entries, setEntries] = useState<TimelineEntry[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -148,8 +149,8 @@ export function TimelineTab({ id, access }: { id: string; access: Viewer["access
   if (!entries) return <Spinner />;
   return (
     <div className="timeline-page">
-      <TimelineView entries={entries} viewer={{ access }} />
-      {canPost && <Composer surface="session" onSend={async (m) => { const r = await postMessage(id, m.markdown); setEntries((l) => merge(l ?? [], r)); }} />}
+      <TimelineView entries={entries} viewer={{ access, talk: !off }} />
+      <Composer surface="session" disabled={off} onSend={async (m) => { const r = await postMessage(id, m.markdown); setEntries((l) => merge(l ?? [], r)); }} />
     </div>
   );
 }

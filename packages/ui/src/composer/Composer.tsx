@@ -22,7 +22,7 @@ type Popup = { kind: "mention"; query: string; items: Person[] } | { kind: "emoj
 
 const preview = (f: Blob) => (typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(f) : "");
 
-export function Composer({ surface, people = [], unfurl, onSend, onChange, initial = "", initialAttachments = [], autoFocus, keepAfterSend }: {
+export function Composer({ surface, people = [], unfurl, onSend, onChange, initial = "", initialAttachments = [], autoFocus, keepAfterSend, disabled }: {
   surface: Surface;
   people?: Person[];
   unfurl?: (url: string) => Promise<LinkPreview | null>;
@@ -33,6 +33,8 @@ export function Composer({ surface, people = [], unfurl, onSend, onChange, initi
   autoFocus?: boolean;
   // Editing something that stays, like a brief: sending saves and keeps the text.
   keepAfterSend?: boolean;
+  // When set, the box is off and says why (S-18: a restricted session, a view-only link).
+  disabled?: string;
 }) {
   const cfg = COMPOSER_SURFACES[surface];
   const host = useRef<HTMLDivElement>(null);
@@ -156,6 +158,14 @@ export function Composer({ surface, people = [], unfurl, onSend, onChange, initi
 
   const files = (list: FileList | null) => list && add(Array.from(list, (f) => fromFile(f, preview)));
   const empty = !markdown.trim();
+
+  if (disabled) {
+    return (
+      <div className="bw-composer off" data-surface={surface} aria-disabled="true">
+        <div className="bw-composer-box"><p className="bw-composer-off">{disabled}</p></div>
+      </div>
+    );
+  }
 
   return (
     <div

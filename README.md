@@ -94,7 +94,7 @@ cookie only from the web app's origin (`WEB_URL`).
 | `POST /api/boards` | `{ brief, title?, build_mode?, attachments? }` creates a private board you own and hands the brief to a drafting agent |
 | `GET /api/boards/<id>/brief[/<version>]` | The brief (latest or one version) and the list of versions |
 | `PUT /api/boards/<id>/brief` | `{ markdown, attachments }` saves a new version |
-| `GET`, `PATCH /api/boards/<id>/settings` | `build_mode` (`approval` or `auto`), visibility, drafting state; only the owner changes them |
+| `GET`, `PATCH /api/boards/<id>/settings` | `build_mode` (`approval` or `auto`), `session_privacy` (the default for new sessions, or `null` for the system rule), visibility, drafting state; only the owner changes them |
 | `PUT /api/boards/<id>/mode` | `{ mode }`: `design` (only design sessions run), `review` (new builds pause), `build` (agents build queued sessions). Owners and members switch it; every member sees a `board.mode` event. Moving a session to `queued`, or starting one, returns 409 when the mode refuses it |
 | `POST /api/boards/<id>/members` | `{ login }` or `{ group }`, with `role` `member` (default) or `watcher`. Owner only; never lowers anyone's role |
 | `DELETE /api/boards/<id>/members/<user>` | Removes a member or watcher. Owner only |
@@ -114,6 +114,10 @@ cookie only from the web app's origin (`WEB_URL`).
 | `GET /api/sessions/<id>/questions` | The session's questions, each with `can_answer` for the caller |
 | `POST /api/questions/<id>/answer` | `{ answer }`. Decision questions need access to the session; other blockers are open to every viewer. The answer goes on the timeline and into context.md; answering the last open question returns the session to its previous state |
 | `GET /api/boards/<id>/sessions` | The board's sessions, blocked first, with open question counts |
+| `GET`, `PUT /api/sessions/<id>/privacy` | `{ privacy }`: `unrestricted` (any board member talks to the agent), `restricted` (only permitted members, the author and the board's owner) or `null` (the board's rule, else the system rule `BOARDWORK_SESSION_PRIVACY`). The author or the board's owner changes it until the session is completed |
+| `PUT /api/sessions/<id>/permits` | `{ user_ids }`: the members permitted in a restricted session |
+| `GET`, `POST /api/sessions/<id>/links`, `DELETE .../links/<link>` | Session share links, `{ access: "view" \| "talk" }`. A link opens only that session, at `/share/<token>` or `boardwork://share/<token>` |
+| `GET /api/session-links/<token>`, `POST .../join` | What a session link opens, and opening it. View links read; talk links also message the agent |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |

@@ -34,7 +34,8 @@ export type BriefAttachment =
   | { kind: "board"; board: string; title: string };
 export type Brief = { version: number; markdown: string; attachments: BriefAttachment[]; author_id: string; created_at: string };
 export type BriefVersion = { version: number; author: string; created_at: string };
-export type Settings = { build_mode: BuildMode; visibility: "private"; draft_state: string };
+export type Privacy = "unrestricted" | "restricted";
+export type Settings = { build_mode: BuildMode; visibility: "private"; draft_state: string; session_privacy?: Privacy | null; system_session_privacy?: Privacy };
 
 export const getBrief = (id: string, version?: number) =>
   call<{ brief: Brief; versions: BriefVersion[] }>(`/api/boards/${id}/brief${version ? `/${version}` : ""}`);
@@ -56,7 +57,7 @@ export const revokeLink = (id: string, linkId: string) => call<{ removed: number
 export const getGroups = () => call<{ groups: Group[] }>("/api/groups").then((d) => d.groups);
 export const previewLink = (token: string) => call<LinkPreview_>(`/api/links/${token}`);
 export const joinLink = (token: string) => call<{ board: { id: string; title: string }; role: Member["role"] }>(`/api/links/${token}/join`, { method: "POST" });
-export const saveSettings = (id: string, s: { build_mode: BuildMode }) =>
+export const saveSettings = (id: string, s: { build_mode?: BuildMode; session_privacy?: Privacy | null }) =>
   call<{ settings: Settings }>(`/api/boards/${id}/settings`, { method: "PATCH", body: JSON.stringify(s) }).then((d) => d.settings);
 
 export async function uploadFile(file: Blob, name: string): Promise<{ id: string; url: string; name: string; type: string; size: number }> {
@@ -105,6 +106,7 @@ export async function unfurlLink(url: string): Promise<LinkPreview | null> {
 export type SessionSummary = {
   id: string; title: string; description: string; state: "pending" | "queued" | "active" | "blocked" | "completed"; kind: "design" | "code";
   started_at: string | null; created_at: string; board_id: string; board_title: string; author: string; author_name: string | null; author_avatar: string | null; access: "read" | "write";
+  privacy?: Privacy; privacy_from?: "session" | "board" | "system"; can_message?: boolean; can_manage?: boolean;
 };
 export type SpecReason = "draft" | "redirect" | "update";
 export type Spec = { version: number; markdown: string; reason: SpecReason; note: string; by_agent: boolean; created_at: string; author: string };
@@ -136,3 +138,17 @@ export const answerQuestion = (questionId: string, answer: string) =>
   call<{ state: string; open: number }>(`/api/questions/${questionId}/answer`, { method: "POST", body: JSON.stringify({ answer }) });
 export type BoardSession = { id: string; title: string; state: SessionSummary["state"]; kind: "design" | "code"; author: string; open_questions: number };
 export const getBoardSessions = (id: string) => call<{ sessions: BoardSession[] }>(`/api/boards/${id}/sessions`).then((d) => d.sessions);
+
+// Session privacy and share links (S-18).
+export type SessionLink = { id: string; access: "view" | "talk"; created_at: string; created_by: string; joined: number; url?: string };
+export type PrivacyState = { privacy: Privacy; from: "session" | "board" | "system"; permits: Omit<Member, "role">[]; can_message: boolean; can_manage: boolean };
+export const getPrivacy = (id: string) => call<PrivacyState>(`/api/sessions/${id}/privacy`);
+export const setSessionPrivacy = (id: string, privacy: Privacy | null) => call(`/api/sessions/${id}/privacy`, { method: "PUT", body: JSON.stringify({ privacy }) });
+export const setPermits = (id: string, user_ids: string[]) => call(`/api/sessions/${id}/permits`, { method: "PUT", body: JSON.stringify({ user_ids }) });
+export const getSessionLinks = (id: string) => call<{ links: SessionLink[] }>(`/api/sessions/${id}/links`).then((d) => d.links);
+export const createSessionLink = (id: string, access: "view" | "talk") =>
+  call<{ link: SessionLink & { url: string } }>(`/api/sessions/${id}/links`, { method: "POST", body: JSON.stringify({ access }) }).then((d) => d.link);
+export const revokeSessionLink = (id: string, linkId: string) => call(`/api/sessions/${id}/links/${linkId}`, { method: "DELETE" });
+export type SessionLinkPreview = { session: { id: string; title: string; board_title: string }; access: "view" | "talk" };
+export const previewSessionLink = (token: string) => call<SessionLinkPreview>(`/api/session-links/${token}`);
+export const joinSessionLink = (token: string) => call<{ session: { id: string } }>(`/api/session-links/${token}/join`, { method: "POST" });

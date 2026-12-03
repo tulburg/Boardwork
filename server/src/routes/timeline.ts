@@ -1,5 +1,6 @@
 // Routes for a session's timeline (S-16).
 import { sessionAccess } from "../access";
+import { canCommunicate } from "../privacy";
 import { body, err, json } from "../http";
 import { addEntry, AGENT_KINDS, checkData, KINDS, type Kind, messageIn, timelineOf } from "../timeline";
 import type { Principal } from "../tokens";
@@ -15,10 +16,12 @@ export async function list(id: string, p: Principal) {
 export async function add(req: Request, id: string, p: Principal) {
   const access = await sessionAccess(p, id);
   if (access === "none") return err(404, "no such session");
-  if (access !== "write") return err(403, "you cannot post in this session");
   const { kind, body: text, data, reply_to } = await body<{ kind?: Kind; body?: string; data?: unknown; reply_to?: string }>(req);
   if (!kind || !KINDS.includes(kind)) return err(400, `kind must be one of ${KINDS.join(", ")}`);
   if (p.kind === "user" && kind !== "message") return err(403, "people post messages; the other entries come from the session's agent");
+  // Messages go to the live agent: S-18's privacy decides who may send them.
+  if (p.kind === "user" && !(await canCommunicate(p, id))) return err(403, "you cannot message this session's agent");
+  if (p.kind === "agent" && access !== "write") return err(403, "you cannot post in this session");
   if (kind === "question") return err(400, "ask questions with POST /api/sessions/<id>/questions");
   if (p.kind === "agent" && !(AGENT_KINDS as readonly string[]).includes(kind)) return err(403, "agents reply to messages rather than post them");
   const b = String(text ?? "").trim();

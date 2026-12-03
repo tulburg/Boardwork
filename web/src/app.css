@@ -102,6 +102,22 @@
 .session-list .q { font-size: var(--text-sm); color: var(--amber-text); }
 .session-list .by { font-size: var(--text-sm); color: var(--muted); }
 @media (hover: hover) { .session-list a:hover { border-color: var(--line); } }
+.privacy-badge { padding: 0 8px; border-radius: 9px; font-size: 12px; line-height: 20px; background: var(--inset); color: var(--text-2); }
+.privacy-badge[data-privacy="restricted"] { background: var(--amber-bg); color: var(--amber-text); }
+.sheet-scrim { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 96px 16px 16px; background: rgba(var(--shadow-rgb, 0, 0, 0), 0.24); overflow-y: auto; }
+.sheet-scrim .bw-sheet { width: min(560px, 100%); }
+.session-sharing { display: flex; flex-direction: column; gap: var(--space-6); }
+.session-sharing h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-strong); color: var(--text); }
+.session-sharing h3 { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--text-2); }
+.privacy-view, .share-links { display: flex; flex-direction: column; gap: var(--space-3); }
+.privacy-view .current { margin: 0; color: var(--text-2); }
+.privacy-row { display: flex; gap: var(--space-2); align-items: center; }
+.permits { display: flex; flex-direction: column; gap: var(--space-2); }
+.permits ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.permits button { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-md); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.permits button:disabled { cursor: default; opacity: 0.7; }
+@media (hover: hover) { .permits button:not(:disabled):hover { background: var(--inset); } }
+.join-card .bw-btn.ghost { margin-top: var(--space-2); }
 .timeline-page { display: flex; flex-direction: column; gap: var(--space-6); max-width: 720px; }
 .context-view { max-width: 720px; }
 .spec-versions .why { grid-column: 2; color: var(--text-2); font-size: var(--text-sm); }

@@ -2,7 +2,7 @@
 // published to its room so connected clients receive it.
 import { sql } from "./db";
 
-export const EVENT_TYPES = ["session.state", "timeline.entry", "chat.message", "presence", "notification", "board.mode", "session.watchers", "question", "board.brief", "board.settings", "board.members", "board.links", "session.spec", "session.context"] as const;
+export const EVENT_TYPES = ["session.state", "timeline.entry", "chat.message", "presence", "notification", "board.mode", "session.watchers", "question", "board.brief", "board.settings", "board.members", "board.links", "session.spec", "session.context", "session.privacy"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 export type BwEvent = { id: string; room: string; type: EventType; actor: string; data: unknown; at: string };
 

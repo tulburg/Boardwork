@@ -34,8 +34,8 @@ export async function notify(title: string, body: string): Promise<void> {
   if (N.permission === "granted") new N(title, { body });
 }
 
-// The boardwork:// link that opens a board or session in the desktop app.
-export function appLink(kind: "board" | "session", id: string): string {
+// The boardwork:// link that opens a board, a session or a session share link in the desktop app.
+export function appLink(kind: "board" | "session" | "share", id: string): string {
   return `boardwork://${kind}/${encodeURIComponent(id)}`;
 }
 

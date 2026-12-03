@@ -106,3 +106,7 @@
 
 .bw-markdown { max-height: none; min-height: 0; overflow: visible; padding: 0; }
 .bw-markdown .bl.ol::before { content: attr(data-n) "."; }
+
+/* A composer that is off (S-18): no editor, just the reason. */
+.bw-composer.off { background: var(--inset); box-shadow: none; }
+.bw-composer-off { margin: 0; padding: 12px 14px; font-size: 13px; line-height: 19px; color: var(--muted); }
