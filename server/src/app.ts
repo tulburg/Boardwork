@@ -4,6 +4,7 @@ import { caller, err, json } from "./http";
 import * as auth from "./routes/auth";
 import * as boards from "./routes/boards";
 import * as context from "./routes/context";
+import * as drafting from "./routes/drafting";
 import * as privacy from "./routes/privacy";
 import * as questions from "./routes/questions";
 import * as sessions from "./routes/sessions";
@@ -19,7 +20,7 @@ type Handler = (req: Request, params: string[], p: Principal) => Promise<Respons
 const api: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/me$/, async (_r, _a, p) => {
     const [u] = await sql`select id, login, name, avatar_url from users where id = ${p.userId}`;
-    return json({ user: u, kind: p.kind, session_id: p.kind === "agent" ? p.sessionId : null });
+    return json({ user: u, kind: p.kind, session_id: p.kind === "agent" ? p.sessionId : null, board_id: p.kind === "drafter" ? p.boardId : null });
   }],
   ["POST", /^\/api\/agent-tokens$/, (r, _a, p) => tokens.create(r, p)],
   ["GET", /^\/api\/tokens$/, (_r, _a, p) => tokens.list(p)],
@@ -79,9 +80,20 @@ const api: [string, RegExp, Handler][] = [
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, false)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/states$/, (_r, [id], p) => sessions.states(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
+  ["POST", /^\/api\/boards\/([\w-]+)\/drafting-tokens$/, (r, [id], p) => drafting.token(r, id!, p)],
+  ["GET", /^\/api\/draft$/, (_r, _a, p) => drafting.brief(p)],
+  ["POST", /^\/api\/draft$/, (r, _a, p) => drafting.draft(r, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/split$/, (r, [id], p) => drafting.splitRoute(r, id!, p)],
+  ["GET", /^\/api\/boards\/([\w-]+)\/sections$/, (_r, [id], p) => drafting.listSections(id!, p)],
+  ["POST", /^\/api\/boards\/([\w-]+)\/sections$/, (r, [id], p) => drafting.createSection(r, id!, p)],
+  ["PATCH", /^\/api\/sections\/([\w-]+)$/, (r, [id], p) => drafting.updateSection(r, id!, p)],
+  ["DELETE", /^\/api\/sections\/([\w-]+)$/, (_r, [id], p) => drafting.deleteSection(id!, p)],
 ];
 
 export const routes = api;
+
+// A drafting token reaches only these routes.
+const DRAFTER_PATHS = new Set(["/api/me", "/api/draft"]);
 
 export async function handle(req: Request): Promise<Response> {
   const { pathname } = new URL(req.url);
@@ -93,6 +105,7 @@ export async function handle(req: Request): Promise<Response> {
     if (!m || req.method !== method) continue;
     const p = await caller(req);
     if (!p) return err(401, "sign in or send a valid token");
+    if (p.kind === "drafter" && !DRAFTER_PATHS.has(pathname)) return err(403, "a drafting token only reads the brief and posts the draft (/api/draft)");
     return h(req, m.slice(1), p);
   }
   return new Response("Not found", { status: 404 });

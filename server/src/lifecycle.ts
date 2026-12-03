@@ -19,7 +19,7 @@ export const TRANSITIONS: Record<State, State[]> = {
 
 export const allowed = (from: State, to: State) => TRANSITIONS[from]?.includes(to) ?? false;
 
-export type Mover = { kind: "user" | "agent"; userId: string; actor: string };
+export type Mover = { kind: "user" | "agent" | "drafter"; userId: string; actor: string };
 
 // Why this move is refused, or null. Checks the table, the board's mode and D-6's approval rule.
 export async function refuseMove(sessionId: string, to: State, by: Mover): Promise<string | null> {
@@ -69,10 +69,10 @@ export async function autoQueue(boardId: string) {
   return due.length;
 }
 
-export async function createSession(boardId: string, authorId: string, f: { title: string; description: string; kind: "design" | "code"; assignee?: string | null; parent?: string | null }, actor: string) {
+export async function createSession(boardId: string, authorId: string, f: { title: string; description: string; kind: "design" | "code"; assignee?: string | null; parent?: string | null; section?: string | null }, actor: string) {
   const id = `ses_${randomBytes(9).toString("base64url")}`;
-  await sql`insert into sessions (id, board_id, title, description, author_id, kind, assignee_id, parent_id)
-            values (${id}, ${boardId}, ${f.title}, ${f.description}, ${authorId}, ${f.kind}, ${f.assignee ?? null}, ${f.parent ?? null})`;
+  await sql`insert into sessions (id, board_id, title, description, author_id, kind, assignee_id, parent_id, section_id)
+            values (${id}, ${boardId}, ${f.title}, ${f.description}, ${authorId}, ${f.kind}, ${f.assignee ?? null}, ${f.parent ?? null}, ${f.section ?? null})`;
   await emit(`board:${boardId}`, "session.updated", actor, { session: id, created: true });
   await autoQueue(boardId);
   return id;
@@ -91,11 +91,12 @@ export async function dependencyLoops(session: string, dependsOn: string) {
   return !!r;
 }
 
-export async function setDetails(sessionId: string, f: { title?: string; description?: string; assignee?: string | null; parent?: string | null }, actor: string) {
-  const [cur] = await sql`select title, description, assignee_id, parent_id, board_id from sessions where id = ${sessionId}`;
+export async function setDetails(sessionId: string, f: { title?: string; description?: string; assignee?: string | null; parent?: string | null; section?: string | null }, actor: string) {
+  const [cur] = await sql`select title, description, assignee_id, parent_id, section_id, board_id from sessions where id = ${sessionId}`;
   const assigneeChanged = f.assignee !== undefined && f.assignee !== cur.assignee_id;
   await sql`update sessions set title = ${f.title ?? cur.title}, description = ${f.description ?? cur.description},
     assignee_id = ${f.assignee === undefined ? cur.assignee_id : f.assignee}, parent_id = ${f.parent === undefined ? cur.parent_id : f.parent},
+    section_id = ${f.section === undefined ? cur.section_id : f.section},
     approved_by = case when ${assigneeChanged} then null else approved_by end where id = ${sessionId}`;
   await announce(sessionId, actor);
   if (assigneeChanged) await autoQueue(cur.board_id);

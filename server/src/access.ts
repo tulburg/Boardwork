@@ -14,7 +14,7 @@ const fromRole = (role: string | null): Access => (role === "owner" || role === 
 
 // Board members get their role's access; someone who opened a session share link (S-18) reads it.
 export async function sessionAccess(p: Principal, sessionId: string): Promise<Access> {
-  if (p.kind === "agent" && p.sessionId !== sessionId) return "none";
+  if (p.kind === "drafter" || (p.kind === "agent" && p.sessionId !== sessionId)) return "none";
   const [s] = await sql`select board_id from sessions where id = ${sessionId}`;
   if (!s) return "none";
   const a = fromRole(await boardRole(p.userId, s.board_id));
@@ -25,6 +25,8 @@ export async function sessionAccess(p: Principal, sessionId: string): Promise<Ac
 
 export async function boardAccess(p: Principal, boardId: string): Promise<Access> {
   if (p.kind === "agent") return "none";
+  // A drafting agent follows its own board's room and reads nothing else.
+  if (p.kind === "drafter") return p.boardId === boardId && (await boardRole(p.userId, boardId)) ? "read" : "none";
   return fromRole(await boardRole(p.userId, boardId));
 }
 

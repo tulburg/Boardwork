@@ -3,7 +3,7 @@
 // dependencies and every state change with who made it.
 import { Button, Empty, Markdown, Pill, Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type BoardSession, type Me, type Member, type SessionLinkRef, type SessionSummary, type StateChange, approveSession, getBoard, getBoardSessions, getStates, moveSession, setDependency, updateSession } from "../api";
+import { type BoardSession, type Me, type Member, type SessionLinkRef, type SessionSummary, type StateChange, approveSession, getBoard, getBoardOutline, getStates, type Section, moveSession, setDependency, updateSession } from "../api";
 import { linkClick } from "../nav";
 
 type St = SessionSummary["state"];
@@ -38,9 +38,10 @@ const Ref = ({ s }: { s: SessionLinkRef }) => (
 
 const who = (c: StateChange) => (c.actor.startsWith("agent:auto:") ? `@${c.login}'s agent, automatically` : c.actor.startsWith("agent:") ? `@${c.login}'s agent` : `@${c.login ?? c.actor}`);
 
-export function DetailsView({ session, members, others, history, onAssign, onParent, onDepend }: {
+export function DetailsView({ session, members, others, history, onAssign, onParent, onDepend, sections = [], onSection }: {
   session: SessionSummary; members: Member[]; others: BoardSession[]; history: StateChange[];
   onAssign: (id: string | null) => void; onParent: (id: string | null) => void; onDepend: (id: string, on: boolean) => void;
+  sections?: Section[]; onSection?: (id: string | null) => void;
 }) {
   const edit = session.access === "write";
   const candidates = others.filter((o) => o.id !== session.id);
@@ -70,6 +71,15 @@ export function DetailsView({ session, members, others, history, onAssign, onPar
               {candidates.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}
             </select>
           ) : session.parent ? <Ref s={session.parent} /> : <span>None</span>}
+        </div>
+        <div>
+          <span className="k">Section</span>
+          {edit && onSection && sections.length ? (
+            <select className="bw-input" aria-label="Section" value={session.section_id ?? ""} onChange={(e) => onSection(e.target.value || null)}>
+              <option value="">None</option>
+              {sections.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+            </select>
+          ) : <span>{session.section_title ?? "None"}</span>}
         </div>
       </section>
       <section>
@@ -110,11 +120,12 @@ export function DetailsView({ session, members, others, history, onAssign, onPar
 export function DetailsTab({ session, onChanged }: { session: SessionSummary; onChanged: () => void }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [others, setOthers] = useState<BoardSession[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
   const [history, setHistory] = useState<StateChange[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     getBoard(session.board_id).then((b) => setMembers(b.members), () => {});
-    getBoardSessions(session.board_id).then(setOthers, () => {});
+    getBoardOutline(session.board_id).then((d) => (setOthers(d.sessions), setSections(d.sections)), () => {});
   }, [session.board_id]);
   useEffect(() => void getStates(session.id).then(setHistory, (e) => setError(e.message)), [session.id, session.state]);
   const run = (f: () => Promise<unknown>) => (setError(""), f().then(onChanged, (e) => setError(e.message)));
@@ -124,7 +135,8 @@ export function DetailsTab({ session, onChanged }: { session: SessionSummary; on
       <DetailsView session={session} members={members} others={others} history={history}
         onAssign={(id) => run(() => updateSession(session.id, { assignee: id }))}
         onParent={(id) => run(() => updateSession(session.id, { parent: id }))}
-        onDepend={(id, on) => run(() => setDependency(session.id, id, on))} />
+        onDepend={(id, on) => run(() => setDependency(session.id, id, on))}
+        sections={sections} onSection={(id) => run(() => updateSession(session.id, { section: id }))} />
       {error && <p className="bw-field-err">{error}</p>}
     </>
   );

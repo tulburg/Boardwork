@@ -4,6 +4,7 @@ import { Avatar, Composer, Empty, Markdown, Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
 import { type TimelineEntry, answerQuestion, getTimeline, postMessage } from "../api";
 import { openArtifact } from "../desktop";
+import { linkClick } from "../nav";
 import { realtime } from "../realtime";
 
 const time = (t: string) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -100,6 +101,19 @@ export function Entry({ e, viewer }: { e: TimelineEntry; viewer?: Viewer }) {
           <span className="lbl">Design decision</span>
           <span className="d">{e.body || e.data?.title}</span>
           <a className="bw-btn sm" href={e.data?.url} target="_blank" rel="noopener noreferrer" onClick={(ev) => (ev.preventDefault(), openArtifact(e.data.url, e.data.title || e.body))}>View design</a>
+        </div>
+      </div>
+    );
+  }
+  if (k === "split") {
+    const children: { id: string; title: string }[] = e.data?.children ?? [];
+    return (
+      <div className="bw-ev split" data-kind="split">
+        <Who e={e} />
+        <div className="body">
+          <Line e={e} title={`Split into ${children.length} ${children.length === 1 ? "session" : "sessions"}`} />
+          {e.body && <div className="d">{e.body}</div>}
+          <ul className="children">{children.map((c) => <li key={c.id}><a href={`/session/${c.id}`} onClick={linkClick} data-session={c.id}>{c.title}</a></li>)}</ul>
         </div>
       </div>
     );

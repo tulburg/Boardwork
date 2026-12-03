@@ -50,7 +50,7 @@ export async function upgrade(req: Request, server: Server<Conn>, allowInsecure:
   return ok ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
 }
 
-const who = (p: Principal) => (p.kind === "agent" ? { kind: "agent", id: `agent:${p.sessionId}:${p.userId}` } : { kind: "user", id: p.userId });
+const who = (p: Principal) => (p.kind === "agent" ? { kind: "agent", id: `agent:${p.sessionId}:${p.userId}` } : p.kind === "drafter" ? { kind: "agent", id: `agent:draft:${p.userId}` } : { kind: "user", id: p.userId });
 const send = (ws: ServerWebSocket<Conn>, msg: object): void => { ws.send(JSON.stringify(msg)); };
 
 function presenceOf(room: string) {

@@ -108,6 +108,7 @@ export type SessionSummary = {
   started_at: string | null; created_at: string; board_id: string; board_title: string; author: string; author_name: string | null; author_avatar: string | null; access: "read" | "write";
   privacy?: Privacy; privacy_from?: "session" | "board" | "system"; can_message?: boolean; can_manage?: boolean;
   watchers?: Watcher[]; watching?: boolean; can_watch?: boolean;
+  section_id?: string | null; section_title?: string | null;
   assignee_id?: string | null; assignee?: string | null; assignee_name?: string | null; assignee_avatar?: string | null; approved_by?: string | null;
   build_mode?: BuildMode; board_mode?: BoardMode; moves?: SessionSummary["state"][];
   parent?: SessionLinkRef | null; children?: SessionLinkRef[]; depends_on?: SessionLinkRef[]; needed_by?: SessionLinkRef[];
@@ -129,7 +130,7 @@ export const getContext = (id: string) => call<{ markdown: string; entries: Cont
 
 // A session's timeline (S-16).
 export type TimelineEntry = {
-  id: string; kind: "report" | "step" | "todo" | "decision" | "question" | "comment" | "message" | "reply" | "design";
+  id: string; kind: "report" | "step" | "todo" | "decision" | "question" | "comment" | "message" | "reply" | "design" | "split";
   body: string; data: any; created_at: string; reply_to?: string | null; reply?: TimelineEntry | null;
   who: { id: string; login: string; name: string | null; avatar_url: string | null; agent: boolean };
 };
@@ -140,7 +141,7 @@ export const postMessage = (id: string, body: string) =>
 // Questions that block a session (S-17), and a board's sessions.
 export const answerQuestion = (questionId: string, answer: string) =>
   call<{ state: string; open: number }>(`/api/questions/${questionId}/answer`, { method: "POST", body: JSON.stringify({ answer }) });
-export type BoardSession = { id: string; title: string; state: SessionSummary["state"]; kind: "design" | "code"; author: string; open_questions: number };
+export type BoardSession = { id: string; title: string; state: SessionSummary["state"]; kind: "design" | "code"; author: string; open_questions: number; section_id?: string | null; parent_id?: string | null; depends_on?: string[] };
 export const getBoardSessions = (id: string) => call<{ sessions: BoardSession[] }>(`/api/boards/${id}/sessions`).then((d) => d.sessions);
 
 // Session privacy and share links (S-18).
@@ -169,8 +170,17 @@ export type StateChange = { from_state: string; to_state: string; actor: string;
 export const moveSession = (id: string, state: SessionSummary["state"]) => call(`/api/sessions/${id}/state`, { method: "POST", body: JSON.stringify({ state }) });
 export const createBoardSession = (boardId: string, f: { title: string; description?: string; kind?: "design" | "code" }) =>
   call<{ session: { id: string } }>(`/api/boards/${boardId}/sessions`, { method: "POST", body: JSON.stringify(f) }).then((d) => d.session);
-export const updateSession = (id: string, f: { title?: string; description?: string; assignee?: string | null; parent?: string | null }) =>
+export const updateSession = (id: string, f: { title?: string; description?: string; assignee?: string | null; parent?: string | null; section?: string | null }) =>
   call<{ session: SessionSummary }>(`/api/sessions/${id}`, { method: "PATCH", body: JSON.stringify(f) }).then((d) => d.session);
 export const setDependency = (id: string, other: string, on: boolean) => call(`/api/sessions/${id}/dependencies/${other}`, { method: on ? "PUT" : "DELETE" });
 export const approveSession = (id: string, on: boolean) => call<{ session: SessionSummary }>(`/api/sessions/${id}/approve`, { method: on ? "POST" : "DELETE" }).then((d) => d.session);
 export const getStates = (id: string) => call<{ states: StateChange[] }>(`/api/sessions/${id}/states`).then((d) => d.states);
+
+// Drafting, sections and splits (S-22).
+export type Section = { id: string; title: string; position: number };
+export const getBoardOutline = (id: string) => call<{ sessions: BoardSession[]; sections: Section[] }>(`/api/boards/${id}/sessions`);
+export const addSection = (boardId: string, title: string) =>
+  call<{ sections: Section[] }>(`/api/boards/${boardId}/sections`, { method: "POST", body: JSON.stringify({ title }) }).then((d) => d.sections);
+export const renameSection = (id: string, title: string) =>
+  call<{ sections: Section[] }>(`/api/sections/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).then((d) => d.sections);
+export const issueDraftingToken = (boardId: string) => call<{ id: string; token: string }>(`/api/boards/${boardId}/drafting-tokens`, { method: "POST", body: "{}" });

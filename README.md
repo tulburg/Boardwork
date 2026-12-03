@@ -120,6 +120,12 @@ cookie only from the web app's origin (`WEB_URL`).
 | `PUT`, `DELETE /api/sessions/<id>/dependencies/<other>` | Marks or clears that the session depends on another on the same board. Loops answer 409 |
 | `POST`, `DELETE /api/sessions/<id>/approve` | On boards with `build_mode: approval`, approves a pending session for your agent, which may then queue it. On `auto` boards in build mode, the assignee's agent queues assigned sessions itself |
 | `GET /api/sessions/<id>/states` | Every state change: from, to, who (person or agent) and when |
+| `POST /api/boards/<id>/drafting-tokens` | Hands the brief to an agent: a token (shown once) that drafts this board only. Members and owners |
+| `GET /api/draft` | With a drafting token: the board, its latest brief, sections and sessions. Marks the board as being drafted |
+| `POST /api/draft` | With a drafting token: `{ sections: [{ key, title }], sessions: [{ key, title, description?, spec?, kind?, section?, parent?, depends_on?, questions? }], done? }`. References name a key from the draft or an existing id. The whole draft is checked first (loops, unknown references); questions block their sessions; sessions then follow the board's build setting. Returns the ids made for each key |
+| `POST /api/sessions/<id>/split` | `{ sessions: [{ title, description?, spec?, kind? }], note? }`. The session's agent or a member splits a session: the new sessions become its children in its section, and the split goes on its timeline |
+| `GET`, `POST /api/boards/<id>/sections` | The board's sections, or `{ title }` adds one. Sessions move between them with `PATCH /api/sessions/<id> { section }` |
+| `PATCH`, `DELETE /api/sections/<id>` | `{ title?, position? }` renames or reorders a section; deleting it leaves its sessions outside any section |
 | `GET`, `PUT /api/sessions/<id>/privacy` | `{ privacy }`: `unrestricted` (any board member talks to the agent), `restricted` (only permitted members, the author and the board's owner) or `null` (the board's rule, else the system rule `BOARDWORK_SESSION_PRIVACY`). The author or the board's owner changes it until the session is completed |
 | `PUT /api/sessions/<id>/permits` | `{ user_ids }`: the members permitted in a restricted session |
 | `GET`, `POST /api/sessions/<id>/links`, `DELETE .../links/<link>` | Session share links, `{ access: "view" \| "talk" }`. A link opens only that session, at `/share/<token>` or `boardwork://share/<token>` |

@@ -5,10 +5,11 @@ import { canCommunicate, canManage, privacyOf } from "../privacy";
 import { approve, createSession, dependencyLoops, dependOn, linksOf, move, parentLoops, refuseMove, setDetails, stateLog, TRANSITIONS, withdraw } from "../lifecycle";
 import { body, err, json } from "../http";
 import { sessionSummary, STATES, type State } from "../sessions";
+import { sectionsOf } from "../drafting";
 import { compareSpecs, editSpec, type Reason, specOf, specVersions } from "../specs";
 import type { Principal } from "../tokens";
 
-const actorOf = (p: Principal) => (p.kind === "agent" ? `agent:${p.sessionId}:${p.userId}` : p.userId);
+const actorOf = (p: Principal) => (p.kind === "agent" ? `agent:${p.sessionId}:${p.userId}` : p.kind === "drafter" ? `agent:draft:${p.userId}` : p.userId);
 
 export async function changeState(req: Request, id: string, p: Principal): Promise<Response> {
   const { state } = await body<{ state?: State }>(req);
@@ -61,8 +62,12 @@ export async function update(req: Request, id: string, p: Principal) {
   const access = await sessionAccess(p, id);
   if (access === "none") return err(404, "no such session");
   if (access !== "write") return err(403, "you cannot change this session");
-  const f = await body<{ title?: string; description?: string; assignee?: string | null; parent?: string | null }>(req);
+  const f = await body<{ title?: string; description?: string; assignee?: string | null; parent?: string | null; section?: string | null }>(req);
   const [s] = await sql`select board_id from sessions where id = ${id}`;
+  if (f.section) {
+    const [sec] = await sql`select board_id from board_sections where id = ${f.section}`;
+    if (sec?.board_id !== s.board_id) return err(400, "the section must be on the same board");
+  }
   if (f.title !== undefined) {
     f.title = String(f.title).replace(/\s+/g, " ").trim();
     if (f.title.length < 3 || f.title.length > 200) return err(400, "a session needs a clear, complete title");
@@ -105,7 +110,7 @@ export async function one(id: string, p: Principal) {
   const pv = await privacyOf(id);
   const ws = await watchersOf(id);
   const sum = await sessionSummary(id);
-  const [extra] = await sql`select s.assignee_id, s.approved_by, s.approved_at, b.build_mode, b.mode as board_mode, u.login as assignee, u.name as assignee_name, u.avatar_url as assignee_avatar
+  const [extra] = await sql`select s.assignee_id, s.section_id, (select title from board_sections where id = s.section_id) as section_title, s.approved_by, s.approved_at, b.build_mode, b.mode as board_mode, u.login as assignee, u.name as assignee_name, u.avatar_url as assignee_avatar
     from sessions s join boards b on b.id = s.board_id left join users u on u.id = s.assignee_id where s.id = ${id}`;
   const moves: string[] = [];
   if (access === "write") for (const to of TRANSITIONS[sum.state as State]) if (!(await refuseMove(id, to, { kind: p.kind, userId: p.userId, actor: "" }))) moves.push(to);
@@ -148,9 +153,10 @@ export async function diff(req: Request, id: string, p: Principal) {
 // A board's sessions, blocked first, with how many questions each has open (S-17).
 export async function ofBoard(id: string, p: Principal) {
   if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
-  const rows = await sql`select s.id, s.title, s.state, s.kind, u.login as author,
-      (select count(*)::int from session_questions q where q.session_id = s.id and q.answer is null) as open_questions
+  const rows = await sql`select s.id, s.title, s.state, s.kind, u.login as author, s.section_id, s.parent_id,
+      (select count(*)::int from session_questions q where q.session_id = s.id and q.answer is null) as open_questions,
+      coalesce((select array_agg(d.depends_on order by d.depends_on) from session_dependencies d where d.session_id = s.id), '{}') as depends_on
     from sessions s join users u on u.id = s.author_id where s.board_id = ${id}
     order by (s.state = 'blocked') desc, s.created_at`;
-  return json({ sessions: rows });
+  return json({ sessions: rows, sections: await sectionsOf(id) });
 }

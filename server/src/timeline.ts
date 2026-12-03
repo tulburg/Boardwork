@@ -6,7 +6,8 @@ import { emit } from "./events";
 
 // Questions are asked through the questions API (S-17), which also blocks the session.
 export const AGENT_KINDS = ["report", "step", "todo", "decision", "comment", "reply", "design"] as const;
-export const KINDS = [...AGENT_KINDS, "question", "message"] as const;
+// Splits are recorded by the split route (S-22).
+export const KINDS = [...AGENT_KINDS, "question", "message", "split"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export type Who = { id: string; login: string; name: string | null; avatar_url: string | null; agent: boolean };

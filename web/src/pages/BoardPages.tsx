@@ -2,7 +2,7 @@
 // its settings. They share a header with the board's title and tabs.
 import { Attachments, Button, Composer, Empty, Input, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type BoardMode, type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, createBoardSession, getBoard, getBoardSessions, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
+import { type BoardMode, type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, addSection, createBoardSession, getBoard, getBoardOutline, getBoardSessions, issueDraftingToken, renameSection, type Section, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
 import { appLink, inDesktop } from "../desktop";
 import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
@@ -65,23 +65,98 @@ export function BoardPage({ me, id, tab }: { me?: Me | null; id: string; tab: Bo
 }
 
 // Until the board view (S-15) is built, the board's home lists its sessions, blocked first (S-17).
-export function SessionList({ sessions }: { sessions: BoardSession[] }) {
+// The board's sessions (S-17, S-22): blocked first, then each section in order with children
+// under their parent and what each depends on. Sessions outside every section come last.
+export function SessionList({ sessions, sections = [], onRename }: { sessions: BoardSession[]; sections?: Section[]; onRename?: (id: string, title: string) => void }) {
+  const titles = new Map(sessions.map((s) => [s.id, s.title]));
   const blocked = sessions.filter((s) => s.state === "blocked");
   const rest = sessions.filter((s) => s.state !== "blocked");
-  const row = (s: BoardSession) => (
-    <li key={s.id} className={s.state === "blocked" ? "blocked" : ""} data-session={s.id}>
-      <a href={`/session/${s.id}`} onClick={linkClick}>
-        <Pill state={s.state} />
-        <span className="t">{s.title}</span>
-        {s.open_questions > 0 && <span className="q">{s.open_questions === 1 ? "1 open question" : `${s.open_questions} open questions`}</span>}
-        <span className="by">{`@${s.author}`}</span>
-      </a>
-    </li>
-  );
+  const row = (s: BoardSession, depth = 0) => {
+    const after = (s.depends_on ?? []).map((d) => titles.get(d)).filter(Boolean);
+    return (
+      <li key={s.id} className={[s.state === "blocked" ? "blocked" : "", depth ? "child" : ""].join(" ").trim() || undefined} data-session={s.id} data-depth={depth || undefined}>
+        <a href={`/session/${s.id}`} onClick={linkClick}>
+          <Pill state={s.state} />
+          <span className="t">{s.title}{after.length > 0 && <span className="after">{`After ${after.join(", ")}`}</span>}</span>
+          {s.open_questions > 0 && <span className="q">{s.open_questions === 1 ? "1 open question" : `${s.open_questions} open questions`}</span>}
+          <span className="by">{`@${s.author}`}</span>
+        </a>
+      </li>
+    );
+  };
+  // Children follow their parent when both are in the group; otherwise they stand on their own.
+  const tree = (group: BoardSession[]) => {
+    const ids = new Set(group.map((s) => s.id));
+    const out: React.ReactNode[] = [];
+    const walk = (s: BoardSession, depth: number) => {
+      out.push(row(s, depth));
+      for (const c of group.filter((x) => x.parent_id === s.id)) walk(c, Math.min(depth + 1, 3));
+    };
+    for (const s of group.filter((x) => !x.parent_id || !ids.has(x.parent_id))) walk(s, 0);
+    return out;
+  };
+  const known = new Set(sections.map((x) => x.id));
+  const loose = rest.filter((s) => !s.section_id || !known.has(s.section_id));
   return (
     <div className="session-list">
-      {blocked.length > 0 && (<section><h2>{`Blocked (${blocked.length})`}</h2><ul>{blocked.map(row)}</ul></section>)}
-      <section><h2>{blocked.length ? "Other sessions" : "Sessions"}</h2>{rest.length ? <ul>{rest.map(row)}</ul> : <p className="note">No other sessions.</p>}</section>
+      {blocked.length > 0 && (<section><h2>{`Blocked (${blocked.length})`}</h2><ul>{blocked.map((s) => row(s))}</ul></section>)}
+      {sections.map((sec) => {
+        const mine = rest.filter((s) => s.section_id === sec.id);
+        return (
+          <section key={sec.id} data-section={sec.id}>
+            <SectionTitle title={sec.title} count={mine.length} onRename={onRename && ((t) => onRename(sec.id, t))} />
+            {mine.length ? <ul>{tree(mine)}</ul> : <p className="note">No sessions in this section.</p>}
+          </section>
+        );
+      })}
+      {(loose.length > 0 || !sections.length) && (
+        <section>
+          <h2>{sections.length ? "Not in a section" : blocked.length ? "Other sessions" : "Sessions"}</h2>
+          {loose.length ? <ul>{tree(loose)}</ul> : <p className="note">No other sessions.</p>}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function SectionTitle({ title, count, onRename }: { title: string; count: number; onRename?: (t: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(title);
+  if (editing && onRename) {
+    return (
+      <form className="section-rename" onSubmit={(e) => { e.preventDefault(); if (value.trim().length >= 2) onRename(value.trim()); setEditing(false); }}>
+        <Input aria-label="Section title" value={value} onChange={(e) => setValue(e.target.value)} autoFocus onBlur={() => setEditing(false)} />
+      </form>
+    );
+  }
+  return (
+    <h2 className="section-title">
+      <span>{title}</span><span className="bw-mono count">{count}</span>
+      {onRename && <button type="button" className="rename" onClick={() => (setValue(title), setEditing(true))}>Rename</button>}
+    </h2>
+  );
+}
+
+// S-22: hands the brief to an agent. The token drafts this board only and is shown once.
+export function DraftingAgent({ boardId, state, origin = typeof location === "undefined" ? "" : location.origin }: { boardId: string; state: string; origin?: string }) {
+  const [token, setToken] = useState("");
+  const [error, setError] = useState("");
+  if (state === "drafted") return null;
+  return (
+    <div className="drafting-agent">
+      {token ? (
+        <>
+          <p>Give your agent this token. It is shown once and drafts this board only.</p>
+          <code className="bw-mono tok">{token}</code>
+          <p className="note">{`The agent reads the brief with GET ${origin}/api/draft and posts every section and session, with specs, parents, dependencies and open questions, to POST ${origin}/api/draft. Both take the token as a Bearer header.`}</p>
+        </>
+      ) : (
+        <>
+          <p>{state === "drafting" ? "An agent is drafting this board's sessions." : "This board's brief is waiting for an agent to draft its sessions."}</p>
+          <Button size="sm" onClick={() => issueDraftingToken(boardId).then((t) => setToken(t.token), (e) => setError(e.message))}>Connect a drafting agent</Button>
+          {error && <span className="bw-field-err">{error}</span>}
+        </>
+      )}
     </div>
   );
 }
@@ -112,17 +187,28 @@ export function NewSession({ onCreate }: { onCreate: (f: { title: string; descri
 
 function BoardHome({ board }: { board: BoardSummary }) {
   const [sessions, setSessions] = useState<BoardSession[] | null>(null);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [adding, setAdding] = useState("");
+  const edit = board.role !== "watcher";
   useEffect(() => {
-    const load = () => getBoardSessions(board.id).then(setSessions, () => setSessions([]));
+    const load = () => getBoardOutline(board.id).then((d) => (setSessions(d.sessions), setSections(d.sections)), () => setSessions([]));
     load();
-    const rt = realtime((e) => { if (e.type === "session.state" || e.type === "session.updated") load(); });
+    const rt = realtime((e) => { if (e.type === "session.state" || e.type === "session.updated" || e.type === "board.sections") load(); });
     rt.join(`board:${board.id}`);
     return () => rt.close();
   }, [board.id]);
   return (
     <div data-route={`board/${board.id}`}>
-      {board.role !== "watcher" && <NewSession onCreate={async (f) => { const s = await createBoardSession(board.id, f); navigate(`/session/${s.id}/details`); }} />}
-      {!sessions ? <Spinner /> : sessions.length ? <SessionList sessions={sessions} /> : (
+      {edit && board.draft_state !== "none" && <DraftingAgent boardId={board.id} state={board.draft_state} />}
+      {edit && (
+        <div className="board-home-bar">
+          <NewSession onCreate={async (f) => { const s = await createBoardSession(board.id, f); navigate(`/session/${s.id}/details`); }} />
+          <form className="add-section" onSubmit={(e) => { e.preventDefault(); if (adding.trim().length >= 2) addSection(board.id, adding.trim()).then((l) => (setSections(l), setAdding("")), () => {}); }}>
+            <Input aria-label="New section" placeholder="New section" value={adding} onChange={(e) => setAdding(e.target.value)} />
+          </form>
+        </div>
+      )}
+      {!sessions ? <Spinner /> : sessions.length || sections.length ? <SessionList sessions={sessions} sections={sections} onRename={edit ? (id, t) => renameSection(id, t).then(setSections, () => {}) : undefined} /> : (
         <Empty title={board.draft_state === "waiting" ? "Waiting for an agent to draft this board's sessions" : "No sessions yet"}>The brief and settings are in the tabs above.</Empty>
       )}
     </div>
