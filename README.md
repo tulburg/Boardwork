@@ -135,6 +135,15 @@ cookie only from the web app's origin (`WEB_URL`).
 | `GET /api/me/watching` | Your workspace: the sessions you watch |
 | `GET /api/sessions/<id>/artifacts` | The session's artifacts, newest first: files uploaded to it, designs from its timeline, and output files or documents recorded in context.md as links. Each has a `kind` (design, image, video, audio, markdown, code, text, pdf, file, link). The viewer is at `/artifacts/<session>`: a new tab on the web, its own window in the desktop app |
 | `POST /api/sessions/<id>/artifacts?name=` | The session's agent or a member adds a generated file (body, up to 25 MB). It is listed in context.md as an output file and readable by the board's members and people the session is shared with |
+| `GET /api/sessions/<id>/design` | The session's design canvas: its frames (variants and pages), versions, the open review with its notes and replies, and finished reviews. In the web app, the session's Design tab |
+| `PUT /api/sessions/<id>/design/frames`, `DELETE .../frames/<frame>` | `{ name, kind: "variant" \| "page", html, width?, height? }` adds a frame or replaces the one with that name. Frames render in sandboxed iframes |
+| `POST /api/sessions/<id>/design/notes` | `{ frame?, x?, y?, body }` pins a note (x and y are fractions of the frame). The first note opens a review. People who may talk to the session's agent |
+| `POST /api/design-notes/<id>/replies` | `{ body }`: the agent, or a person, replies to a note |
+| `POST /api/sessions/<id>/design/review/commit` | `{ summary? }`. The agent has committed the review's changes: its notes are cleared, the review is recorded as done, and a report goes on the timeline |
+| `POST /api/sessions/<id>/design/versions` | `{ label? }` saves the frames as a version. Approved versions are kept; older drafts are dropped |
+| `GET /api/design-versions/<id>`, `GET /api/design-versions/<a>/compare/<b>` | A version's frames, or two versions frame by frame with what changed |
+| `POST /api/sessions/<id>/design/approval` | `{ text?, label? }`. The agent asks for approval: a version is saved and a design question blocks the session. Questions asked with `{ design: true }` link the canvas too. While a design question is open the session stays blocked |
+| `POST /api/design-versions/<id>/approve` | Approves a version and answers the question that asked for it, which unblocks the session |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |

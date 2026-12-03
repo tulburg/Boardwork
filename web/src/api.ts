@@ -189,3 +189,21 @@ export const issueDraftingToken = (boardId: string) => call<{ id: string; token:
 export type ArtifactKind = "design" | "image" | "video" | "audio" | "markdown" | "code" | "text" | "pdf" | "file" | "link";
 export type Artifact = { id: string; kind: ArtifactKind; title: string; type: string; size: number | null; url: string; at: string; by_agent: boolean };
 export const getArtifacts = (id: string) => call<{ artifacts: Artifact[] }>(`/api/sessions/${id}/artifacts`).then((d) => d.artifacts);
+
+// The design canvas (S-26).
+export type DesignFrame = { id: string; name: string; kind: "variant" | "page"; html: string; width: number; height: number; position: number; updated_at: string };
+export type DesignNote = { id: string; frame_id: string | null; x: number | null; y: number | null; body: string; by_agent: boolean; login: string; created_at: string; replies: DesignNote[] };
+export type DesignVersion = { id: string; version: number; label: string; state: "draft" | "pending" | "approved"; created_at: string; approved_at: string | null; approved_by: string | null; frames: number };
+export type Design = {
+  frames: DesignFrame[]; versions: DesignVersion[];
+  review: { id: string; number: number; created_at: string; notes: DesignNote[] } | null;
+  reviews: { number: number; notes_count: number; summary: string; done_at: string }[];
+};
+export type FrameChange = { name: string; kind: "variant" | "page"; a: string | null; b: string | null; changed: boolean };
+const post = <T,>(path: string, b: unknown = {}) => call<T>(path, { method: "POST", body: JSON.stringify(b) });
+export const getDesign = (id: string) => call<Design>(`/api/sessions/${id}/design`);
+export const pinNote = (id: string, n: { frame?: string | null; x?: number | null; y?: number | null; body: string }) => post<Design>(`/api/sessions/${id}/design/notes`, n);
+export const replyToNote = (noteId: string, body: string) => post<Design>(`/api/design-notes/${noteId}/replies`, { body });
+export const snapshotDesign = (id: string, label = "") => post<Design>(`/api/sessions/${id}/design/versions`, { label });
+export const approveDesignVersion = (versionId: string) => post<Design>(`/api/design-versions/${versionId}/approve`);
+export const compareDesignVersions = (a: string, b: string) => call<{ from: { version: number }; to: { version: number }; frames: FrameChange[] }>(`/api/design-versions/${a}/compare/${b}`);

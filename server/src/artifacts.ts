@@ -31,7 +31,10 @@ export async function artifactsOf(sessionId: string): Promise<Artifact[]> {
     sql`select id::text, body, data, by_agent, created_at from timeline_entries where session_id = ${sessionId} and kind = 'design'`,
     sql`select id::text, kind, text, ref, actor, created_at from session_context where session_id = ${sessionId} and kind in ('output', 'document') and ref ~* '^https?://'`,
   ]);
+  const [canvas] = await sql`select count(*)::int as n, max(updated_at) as at from design_frames where session_id = ${sessionId}`;
   const out: Artifact[] = [
+    // S-26: the session's design canvas, when it has frames.
+    ...(canvas.n ? [{ id: "canvas", kind: "design" as const, title: "Design canvas", type: "", size: null, url: `/session/${sessionId}/design`, at: iso(canvas.at), by_agent: true }] : []),
     ...files.map((u: any): Artifact => ({ id: u.id, kind: kindOf(u.type, u.name), title: u.name, type: u.type, size: u.size, url: `/api/uploads/${u.id}`, at: iso(u.created_at), by_agent: u.by_agent })),
     ...designs.filter((d: any) => isHttp(String(d.data?.url ?? ""))).map((d: any): Artifact => ({ id: `tl_${d.id}`, kind: "design", title: d.data?.title || d.body || "Design", type: "", size: null, url: d.data.url, at: iso(d.created_at), by_agent: d.by_agent })),
     ...links.map((c: any): Artifact => {

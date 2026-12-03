@@ -27,6 +27,11 @@ export async function refuseMove(sessionId: string, to: State, by: Mover): Promi
   if (!s) return "no such session";
   if (s.state === to) return null;
   if (!allowed(s.state, to)) return `a ${s.state} session cannot move to ${to}`;
+  // S-26: an open design question keeps the session blocked until someone answers it.
+  if (s.state === "blocked") {
+    const [d] = await sql`select 1 from session_questions where session_id = ${sessionId} and design and answer is null limit 1`;
+    if (d) return "an open design question keeps this session blocked; answer it first";
+  }
   const mode = modeRefuses(s.mode, s.kind, s.state, to);
   if (mode) return mode;
   if (to === "queued" && by.kind === "agent" && s.build_mode === "approval" && s.approved_by !== by.userId) {

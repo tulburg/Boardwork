@@ -25,7 +25,8 @@ export async function questionsOf(sessionId: string): Promise<Question[]> {
   return rows.map(shape);
 }
 
-export async function ask(sessionId: string, a: { text: string; target: Target; decision: boolean; userId: string; actor: string }) {
+// A design question (S-26) links to the canvas and, for an approval, to the version asked about.
+export async function ask(sessionId: string, a: { text: string; target: Target; decision: boolean; userId: string; actor: string; design?: { version?: string | null } | null }) {
   const id = `q_${randomBytes(9).toString("base64url")}`;
   const [s] = await sql`select state from sessions where id = ${sessionId}`;
   // While already blocked, keep the state from before the first open question.
@@ -33,10 +34,10 @@ export async function ask(sessionId: string, a: { text: string; target: Target; 
   const previous: State = open?.previous_state ?? (s.state === "blocked" ? "active" : s.state);
   const entry = await addEntry(sessionId, {
     kind: "question", body: a.text, authorId: a.userId, byAgent: true, actor: a.actor,
-    data: { question_id: id, target: a.target, decision: a.decision, answer: null, answered_by: null },
+    data: { question_id: id, target: a.target, decision: a.decision, answer: null, answered_by: null, ...(a.design ? { design: { url: `/session/${sessionId}/design`, version: a.design.version ?? null } } : {}) },
   });
-  await sql`insert into session_questions (id, session_id, entry_id, target, decision, text, asked_by, previous_state)
-            values (${id}, ${sessionId}, ${entry.id}::bigint, ${a.target}, ${a.decision}, ${a.text}, ${a.userId}, ${previous})`;
+  await sql`insert into session_questions (id, session_id, entry_id, target, decision, text, asked_by, previous_state, design, design_version)
+            values (${id}, ${sessionId}, ${entry.id}::bigint, ${a.target}, ${a.decision}, ${a.text}, ${a.userId}, ${previous}, ${!!a.design}, ${a.design?.version ?? null})`;
   if (s.state !== "blocked") await setState(sessionId, "blocked", a.actor);
   const [q] = await questionsOf(sessionId).then((l) => l.filter((x) => x.id === id));
   await emit(`session:${sessionId}`, "question", a.actor, { question: q, state: "blocked" });
@@ -57,6 +58,8 @@ export async function answer(q: any, text: string, user: { id: string; login: st
     return { open: left.n as number };
   });
   if (!done) return null;
+  // A design approval answered without approving leaves that version a draft.
+  if (q.design_version) await sql`update design_versions set state = 'draft' where id = ${q.design_version} and state = 'pending'`;
   await updateEntryData(q.session_id, String(q.entry_id), { answer: text, answered_by: user.login }, user.id);
   if (q.decision) await record(q.session_id, "decision", `${one(q.text)} Answer: ${one(text)} (@${user.login})`, "", user.id);
   else await record(q.session_id, "state", `Unblocked by @${user.login}: ${one(text)}`, "", user.id);

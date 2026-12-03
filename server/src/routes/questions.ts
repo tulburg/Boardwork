@@ -12,7 +12,7 @@ const actorOf = (p: Principal) => (p.kind === "agent" ? `agent:${p.sessionId}:${
 export async function create(req: Request, id: string, p: Principal) {
   if ((await sessionAccess(p, id)) === "none") return err(404, "no such session");
   if (p.kind !== "agent") return err(403, "the session's agent asks questions; people send messages");
-  const { text, target, decision } = await body<{ text?: string; target?: Target; decision?: boolean }>(req);
+  const { text, target, decision, design } = await body<{ text?: string; target?: Target; decision?: boolean; design?: boolean }>(req);
   const t = String(text ?? "").trim();
   if (!t) return err(400, "a question needs text");
   if (t.length > 4000) return err(413, "the question is too long");
@@ -20,7 +20,7 @@ export async function create(req: Request, id: string, p: Principal) {
   if (!TARGETS.includes(to)) return err(400, `target must be one of ${TARGETS.join(", ")}`);
   const [s] = await sql`select state from sessions where id = ${id}`;
   if (s.state === "pending" || s.state === "completed") return err(409, `a ${s.state} session cannot block`);
-  return json({ question: await ask(id, { text: t, target: to, decision: decision !== false, userId: p.userId, actor: actorOf(p) }) }, 201);
+  return json({ question: await ask(id, { text: t, target: to, decision: decision !== false, userId: p.userId, actor: actorOf(p), design: design ? {} : null }) }, 201);
 }
 
 export async function list(id: string, p: Principal) {

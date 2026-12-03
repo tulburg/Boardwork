@@ -48,7 +48,7 @@ export function App({ path: fixed }: { path?: string }) {
   if (share) return <SharePage me={me} token={share[1]!} />;
   const art = /^\/artifacts\/([\w-]+)(?:\/([\w-]+))?\/?$/.exec(path);
   if (art) return <ArtifactsPage id={art[1]!} artifact={art[2]} />;
-  const sp = /^\/session\/([\w-]+)(?:\/(spec|context|details))?\/?$/.exec(path);
+  const sp = /^\/session\/([\w-]+)(?:\/(spec|context|design|details))?\/?$/.exec(path);
   if (sp) return <SessionPage me={me} id={sp[1]!} tab={(sp[2] as SessionTab | undefined) ?? "timeline"} />;
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;
   if (path === "/new") return <NewBoard me={me} />;

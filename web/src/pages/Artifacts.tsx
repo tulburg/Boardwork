@@ -43,7 +43,8 @@ export function Preview({ a }: { a: Artifact }) {
   if (a.kind === "design") {
     return (
       <div className="art-canvas" data-canvas>
-        <iframe title={a.title} src={a.url} sandbox="allow-scripts allow-same-origin allow-popups allow-forms" referrerPolicy="no-referrer" />
+        {/* The session's own canvas is Boardwork itself; other designs are external pages, sandboxed. */}
+        {a.url.startsWith("/session/") ? <iframe title={a.title} src={a.url} /> : <iframe title={a.title} src={a.url} sandbox="allow-scripts allow-same-origin allow-popups allow-forms" referrerPolicy="no-referrer" />}
         <div className="art-bar"><span>Design canvas</span>{open}</div>
       </div>
     );

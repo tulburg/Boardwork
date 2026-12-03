@@ -5,6 +5,7 @@ import * as auth from "./routes/auth";
 import * as boards from "./routes/boards";
 import * as artifacts from "./routes/artifacts";
 import * as context from "./routes/context";
+import * as designs from "./routes/designs";
 import * as drafting from "./routes/drafting";
 import * as privacy from "./routes/privacy";
 import * as questions from "./routes/questions";
@@ -81,6 +82,17 @@ const api: [string, RegExp, Handler][] = [
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, false)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/states$/, (_r, [id], p) => sessions.states(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/design$/, (_r, [id], p) => designs.get(id!, p)],
+  ["PUT", /^\/api\/sessions\/([\w-]+)\/design\/frames$/, (r, [id], p) => designs.putFrameRoute(r, id!, p)],
+  ["DELETE", /^\/api\/sessions\/([\w-]+)\/design\/frames\/([\w-]+)$/, (_r, [id, f], p) => designs.deleteFrame(id!, f!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/design\/notes$/, (r, [id], p) => designs.note(r, id!, p)],
+  ["POST", /^\/api\/design-notes\/([\w-]+)\/replies$/, (r, [id], p) => designs.replyRoute(r, id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/design\/review\/commit$/, (r, [id], p) => designs.commit(r, id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/design\/versions$/, (r, [id], p) => designs.version(r, id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/design\/approval$/, (r, [id], p) => designs.approval(r, id!, p)],
+  ["GET", /^\/api\/design-versions\/([\w-]+)$/, (_r, [id], p) => designs.oneVersion(id!, p)],
+  ["GET", /^\/api\/design-versions\/([\w-]+)\/compare\/([\w-]+)$/, (_r, [a, b], p) => designs.compareRoute(a!, b!, p)],
+  ["POST", /^\/api\/design-versions\/([\w-]+)\/approve$/, (_r, [id], p) => designs.approve(id!, p)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/artifacts$/, (_r, [id], p) => artifacts.list(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/artifacts$/, (r, [id], p) => artifacts.upload(r, id!, p)],
   ["POST", /^\/api\/boards\/([\w-]+)\/drafting-tokens$/, (r, [id], p) => drafting.token(r, id!, p)],

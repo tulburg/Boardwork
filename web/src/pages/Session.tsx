@@ -2,6 +2,7 @@
 // who changed it and why, editing, and a diff between any two versions; its context.md (S-14);
 // and its timeline (S-16), the default view. The timeline (S-16)
 // and the session window (S-15) build on this page.
+import { DesignTab } from "./Design";
 import { openViewer } from "./Artifacts";
 import { Avatar, AvatarStack, Button, Composer, Empty, Input, LiveDot, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
@@ -129,7 +130,7 @@ export function SpecEditor({ spec, started, onSave, onCancel }: { spec: Spec; st
   );
 }
 
-export type SessionTab = "timeline" | "spec" | "context" | "details";
+export type SessionTab = "timeline" | "spec" | "context" | "design" | "details";
 
 // context.md as the session keeps it, refreshed whenever the session records something.
 export function ContextView({ markdown, entries }: { markdown: string; entries: number }) {
@@ -199,11 +200,11 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
         setSession((s) => (s ? { ...s, watching: on } : s));
         watchSession(id, on).then((r) => setSession((s) => (s ? { ...s, watching: r.watching, watchers: r.watchers } : s)), (e) => setError(e.message));
       }}>
-        <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }, { id: "details", label: "Details" }]} />
+        <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }, { id: "design", label: "Design" }, { id: "details", label: "Details" }]} />
       </SessionHead>
       <main className="board-body">
         {error && session && <p className="bw-field-err">{error}</p>}
-        {tab === "details" ? <DetailsTab session={session} onChanged={refresh} /> : tab === "timeline" ? <TimelineTab id={id} access={session.access} off={messageOff(session)} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
+        {tab === "design" ? <DesignTab session={session} /> : tab === "details" ? <DetailsTab session={session} onChanged={refresh} /> : tab === "timeline" ? <TimelineTab id={id} access={session.access} off={messageOff(session)} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
           <section className="brief-main">
             <div className="brief-bar">
               <span className="bw-mono">spec.md</span>

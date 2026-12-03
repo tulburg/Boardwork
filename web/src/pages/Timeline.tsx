@@ -83,6 +83,7 @@ export function Entry({ e, viewer }: { e: TimelineEntry; viewer?: Viewer }) {
         <div className="body">
           <Line e={e} title={`${e.data?.decision ? "Decision question" : "Blocked"}${e.data?.target ? ` for ${TARGET[e.data.target as keyof typeof TARGET]}` : ""}`} />
           <div className="d"><Markdown source={e.body} /></div>
+          {e.data?.design?.url && <a className="bw-btn sm design-link" href={e.data.design.url} onClick={linkClick}>View design</a>}
           {answered ? (
             <div className="answer"><Markdown source={e.data.answer} /><span className="by">{`Answered by @${e.data.answered_by}`}</span></div>
           ) : canAnswer(e, viewer) ? (
