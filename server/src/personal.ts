@@ -90,9 +90,15 @@ export async function sessionAssigned(userId: string, sessionId: string, actor: 
 export async function draftNews(sessionId: string, actor: string) {
   const [s] = await sql`select s.title, s.board_id, s.state, m.user_id from sessions s join board_members m on m.board_id = s.board_id and m.role = 'owner'
     where s.id = ${sessionId}`;
-  if (!s || s.state !== "pending") return;
-  await emit(`agent:${s.user_id}`, "agent.conversation", actor, { session_id: sessionId, board_id: s.board_id, title: s.title });
-  wake(s.user_id);
+  if (!s) return;
+  // A drafted session's news goes to the drafting agent (the board owner's); a session being built
+  // goes to the agent building it (D-23).
+  const to = s.state === "pending" ? [s.user_id]
+    : (await sql`select distinct user_id from tokens where session_id = ${sessionId} and kind = 'agent' and via_personal and revoked_at is null`).map((r: any) => r.user_id);
+  for (const u of to) {
+    await emit(`agent:${u}`, "agent.conversation", actor, { session_id: sessionId, board_id: s.board_id, title: s.title });
+    wake(u);
+  }
 }
 
 export async function agentOf(userId: string): Promise<PersonalAgent | null> {
@@ -175,13 +181,16 @@ export async function builds(userId: string) {
 export async function conversations(userId: string) {
   return sql`select s.id as session_id, s.title, s.board_id,
       greatest((select max(e.created_at) from timeline_entries e where e.session_id = s.id and not e.by_agent and e.kind in ('message', 'reply')),
-               (select max(q.answered_at) from session_questions q where q.session_id = s.id)) as last_at
+               (select max(q.answered_at) from session_questions q where q.session_id = s.id),
+               (select max(c.created_at) from chat_messages c where c.session_id = s.id and not c.by_agent)) as last_at
     from sessions s
-    join board_members m on m.board_id = s.board_id and m.user_id = ${userId} and m.role = 'owner' and m.status = 'active'
-    cross join lateral (select coalesce(max(e.created_at), 'epoch') as at from timeline_entries e where e.session_id = s.id and e.by_agent) a
-    where s.state = 'pending' and (
+    cross join lateral (select greatest(coalesce((select max(e.created_at) from timeline_entries e where e.session_id = s.id and e.by_agent), 'epoch'),
+      coalesce((select max(c.created_at) from chat_messages c where c.session_id = s.id and c.by_agent), 'epoch')) as at) a
+    where ((s.state = 'pending' and exists (select 1 from board_members m where m.board_id = s.board_id and m.user_id = ${userId} and m.role = 'owner' and m.status = 'active'))
+      or (s.state in ('queued', 'active', 'blocked') and exists (select 1 from tokens t where t.session_id = s.id and t.user_id = ${userId} and t.kind = 'agent' and t.via_personal and t.revoked_at is null))) and (
       exists (select 1 from timeline_entries e where e.session_id = s.id and not e.by_agent and e.kind in ('message', 'reply') and e.created_at > a.at)
-      or exists (select 1 from session_questions q where q.session_id = s.id and q.answered_at > a.at))
+      or exists (select 1 from session_questions q where q.session_id = s.id and q.answered_at > a.at)
+      or exists (select 1 from chat_messages c where c.session_id = s.id and not c.by_agent and c.created_at > a.at))
     order by s.created_at`;
 }
 

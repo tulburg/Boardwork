@@ -158,7 +158,7 @@ export function queuedNote(s: BoardSession, waits: string[]): string {
   const a = s.owner_agent;
   if (!a) return s.owner_id ? "Waiting for its owner to connect an agent" : "Starts when an agent is free";
   if ((s.agents ?? []).length) return `${a.name} has it and is starting`;
-  return a.listening ? `Sent to ${a.name}, waiting for it to start` : `Sent to ${a.name}. It is not listening right now, so it starts when it next runs its listener`;
+  return a.listening ? `Sent to ${a.name}, waiting for it to start` : `Sent to ${a.name}. It is not connected, so it starts once its listener runs`;
 }
 
 // S-15: the branch with its diff size, and the pull request, as the agent reports them.

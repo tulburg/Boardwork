@@ -32,7 +32,7 @@ test("once paired, the step turns into Agent connected, and the agent can be rep
   const h = view({ agent });
   expect(h).toContain("Agent connected");
   expect(h).toContain("Claude Code");
-  expect(h).toContain("Not listening right now");
+  expect(h).toContain("Not connected. Boardwork answers it only while its listener runs.");
   expect(view({ agent: { ...agent, listening: true } })).toContain("Listening for your briefs");
   expect(h).toContain("Write a brief");
   expect(h).toContain("Connect a different agent");
@@ -41,7 +41,7 @@ test("once paired, the step turns into Agent connected, and the agent can be rep
 
 test("the new board page and the board home name the paired agent", () => {
   expect(renderToString(<NewBoard me={{ ...me, agent }} />)).toContain("The brief goes to Claude Code, your agent");
-  expect(renderToString(<DraftingAgent boardId="b1" state="waiting" agent={agent} />)).toContain("The brief is waiting for Claude Code. It is not listening right now");
+  expect(renderToString(<DraftingAgent boardId="b1" state="waiting" agent={agent} />)).toContain("The brief is waiting for Claude Code. It is not connected right now");
   const live = renderToString(<DraftingAgent boardId="b1" state="waiting" agent={{ ...agent, listening: true }} />);
   expect(live).toContain("Claude Code has the brief and is starting");
   expect(live).toContain("working-dots");

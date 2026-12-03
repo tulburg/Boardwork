@@ -58,6 +58,8 @@ export async function post(sessionId: string, m: { body: string; attachments: un
     values (${sessionId}, ${m.userId}, ${m.byAgent}, ${m.body}, ${mentions}, ${m.attachments}) returning id`;
   const [full] = (await sql`select c.*, u.login, u.name, u.avatar_url from chat_messages c join users u on u.id = c.author_id where c.id = ${r.id}`).map(row);
   if (!m.byAgent) await markChatRead(sessionId, m.userId, full!.id);
+  // D-23: people's chat reaches the agent drafting or building the session, over its live connection.
+  if (!m.byAgent) await (await import("./personal")).draftNews(sessionId, m.actor);
   await emit(`session:${sessionId}`, "chat.message", m.actor, { message: full });
   const [s] = await sql`select title, author_id, assignee_id from sessions where id = ${sessionId}`;
   const from = m.byAgent ? `@${full!.who.login}'s agent` : `@${full!.who.login}`;

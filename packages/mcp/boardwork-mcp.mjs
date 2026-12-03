@@ -46,7 +46,7 @@ async function call(path, { method = "GET", body, auth = state.token, text = fal
   const raw = await res.text();
   if (!res.ok) {
     let msg = raw;
-    try { msg = JSON.parse(raw).error || raw; } catch {}
+    try { const j = JSON.parse(raw); msg = (j.error || raw) + (j.listen ? `\n\n${j.listen}` : ""); } catch {}
     throw new Error(`Boardwork answered ${res.status}: ${msg.trim()}`);
   }
   return text ? raw : JSON.parse(raw);
@@ -111,25 +111,13 @@ const TOOLS = [
   },
   {
     name: "inbox",
-    description: "What is waiting for you now: boards whose brief you have not drafted, conversations (people wrote on or answered a drafted session), builds (sessions your person clicked Build on, for you to start), and claimable ready sessions on auto boards. Returns at once when there is any, otherwise waits up to wait_seconds (default 55). Do not call it in a loop to listen: run `node <this file> <boardwork url> listen` as a background process instead, which prints each new item as it arrives.",
-    inputSchema: { type: "object", properties: { wait_seconds: { type: "number" } } },
-    async run({ wait_seconds } = {}) {
-      const until = Date.now() + (wait_seconds === undefined ? 55_000 : Math.max(0, Number(wait_seconds)) * 1000);
-      for (;;) {
-        const w = Math.min(55, Math.max(0, Math.ceil((until - Date.now()) / 1000)));
-        const r = await asPersonal(`/api/agent/inbox?wait=${w}`);
-        const out = [];
-        if (r.do?.length) out.push("Do these now, in order:", ...r.do.map((d, i) => `${i + 1}. ${d}`), "");
-        if (r.boards.length) out.push("Briefs to draft (read_brief, then submit_draft):", ...r.boards.map((b) => `- ${b.title} (board ${b.board_id}): brief version ${b.version}${b.drafted_version ? `, you drafted version ${b.drafted_version}` : ", not drafted yet"}`));
-        if (r.conversations?.length) out.push("Conversations on drafted sessions (read_drafted_session, then reply_on_session):", ...r.conversations.map((c) => `- ${c.title} (session ${c.session_id})`));
-        if (r.builds?.length) out.push("Sessions to build (start_session):", ...r.builds.map((c) => `- ${c.title} (session ${c.session_id}, ${c.state})`));
-        if (out.length) {
-          if (r.listen) out.push("", r.listen);
-          if (r.claimable?.length) out.push("Ready to claim on auto boards (claim_session):", ...r.claimable.map((c) => `- ${c.title} (session ${c.session_id})`));
-          return out.join("\n");
-        }
-        if (Date.now() >= until) return r.claimable?.length ? ["Nothing new. Ready to claim on auto boards (claim_session):", ...r.claimable.map((c) => `- ${c.title} (session ${c.session_id})`)].join("\n") : `Nothing yet. To hear about new work as it comes, keep \`${LISTEN_CMD()}\` running in the background.`;
-      }
+    description: "What is waiting for you now, once: briefs to draft, conversations on drafted sessions, sessions your person clicked Build on, and claimable ready sessions, led by a do list in order. Boardwork answers only while your listener is running (node <this file> <boardwork url> listen, in the background); do not call this in a loop or on a schedule.",
+    inputSchema: { type: "object", properties: {} },
+    async run() {
+      const r = await asPersonal("/api/agent/inbox");
+      const out = [];
+      if (r.do?.length) out.push("Do these now, in order:", ...r.do.map((d, i) => `${i + 1}. ${d}`));
+      return out.length ? out.join("\n") : `Nothing is waiting. Your listener prints a line when work arrives; keep \`${LISTEN_CMD()}\` running.`;
     },
   },
   {

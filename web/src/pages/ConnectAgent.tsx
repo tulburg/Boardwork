@@ -30,7 +30,7 @@ export function ConnectAgentView({ me, agent, link, origin, onLink, onUnpair, on
         <>
           <div className="agent-card">
             <AgentAvatar agent={agent!} size={36} />
-            <span className="who">{agent!.name}<span className="note">{agent!.listening ? "Listening for your briefs, builds and messages" : "Not listening right now. It gets your work when it next runs its listener."}</span></span>
+            <span className="who">{agent!.name}<span className="note">{agent!.listening ? "Listening for your briefs, builds and messages" : "Not connected. Boardwork answers it only while its listener runs."}</span></span>
           </div>
           <h2>If your agent misses builds or messages</h2>
           <p className="note">Paste this into your agent. It tells it to drop any schedule, run the listener, and act on everything Boardwork sends.</p>

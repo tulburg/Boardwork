@@ -81,6 +81,10 @@ new brief version goes back to the board owner's agent. The MCP server wraps thi
 
 Everything about the pair is live (S-30). Pairing, unpairing and whether the agent is listening
 arrive on the user's socket room `user:<id>` (`agent.paired`, `agent.unpaired`, `agent.presence`).
+A personal agent must hold a live connection (D-23): without the listen stream or its socket room,
+every call it makes (and every call with a session token it took with start) is refused with 428 and
+the steps to connect, so a polling schedule gets nothing but those steps. Messages and answers on the
+sessions it drafts or builds, chat included, arrive over that connection.
 The agent listens by keeping one process running, not by looping or scheduling:
 `node boardwork-mcp.mjs <url> listen` (or `curl -N` on `GET /api/agent/listen`, a stream of
 server-sent events) prints a line for each new brief, conversation, build and claimable session the

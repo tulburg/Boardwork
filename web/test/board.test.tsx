@@ -125,7 +125,7 @@ test("a queued card says it was sent to the owner's agent and whether that agent
   const { queuedNote } = await import("../src/pages/Board");
   const q: BoardSession = { id: "q1", title: "Cart", state: "queued", kind: "code", author: "ada", open_questions: 0, owner_id: "u1", owner_agent: { name: "Codex", listening: true } };
   expect(queuedNote(q, [])).toBe("Sent to Codex, waiting for it to start");
-  expect(queuedNote({ ...q, owner_agent: { name: "Codex", listening: false } }, [])).toContain("not listening right now");
+  expect(queuedNote({ ...q, owner_agent: { name: "Codex", listening: false } }, [])).toContain("not connected");
   expect(queuedNote({ ...q, agents: [{ id: "t", name: "Codex", author: "ada", author_name: null, online: true }] }, [])).toBe("Codex has it and is starting");
   expect(queuedNote(q, ["S-2"])).toBe("Starts after S-2");
 });

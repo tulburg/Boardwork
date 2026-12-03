@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { sql } from "../src/db";
-import { api, connect, tlsServer, user } from "../../test/helpers";
+import { api, connect, listen, tlsServer, user } from "../../test/helpers";
 
 let srv: Awaited<ReturnType<typeof tlsServer>>, base: string, ws: string;
 beforeAll(async () => {
@@ -81,6 +81,7 @@ describe("pairing", () => {
 describe("briefs go to the agent", () => {
   test("the agent drafts a new board's sessions from its brief", async () => {
     const { u, agent } = await paired();
+    await listen(base, agent);
     const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Recipes\n\nA recipe sharing app." } })).data.board.id;
     const inbox = await api(base, "/api/agent/inbox", { token: agent });
     expect(inbox.data.boards).toEqual([expect.objectContaining({ board_id: b, version: 1, drafted_version: null })]);
@@ -100,6 +101,7 @@ describe("briefs go to the agent", () => {
 
   test("a new brief version goes back to the agent, which revises the sessions it affects", async () => {
     const { u, agent } = await paired();
+    await listen(base, agent);
     const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Shop\n\nSell shoes." } })).data.board.id;
     const first = await api(base, `/api/agent/boards/${b}/draft`, { method: "POST", token: agent, body: { version: 1, sessions: [{ key: "cart", title: "Cart page" }] } });
     const cart = first.data.sessions.cart as string;
@@ -123,6 +125,7 @@ describe("briefs go to the agent", () => {
 
   test("the agent works only the user's own boards, and drafts only real versions and sessions", async () => {
     const { u, agent } = await paired();
+    await listen(base, agent);
     const other = await user();
     const theirs = (await api(base, "/api/boards", { method: "POST", token: other.token, body: { brief: "# Theirs" } })).data.board.id;
     expect((await api(base, `/api/agent/boards/${theirs}`, { token: agent })).status).toBe(404);
@@ -134,7 +137,7 @@ describe("briefs go to the agent", () => {
 });
 
 describe("the Boardwork MCP server as a personal agent", () => {
-  test("connects from a link, waits for a brief, reads it and drafts the board", async () => {
+  test("connects from a link, is refused until its listener runs, then reads a brief and drafts the board", async () => {
     const u = await user();
     const link = (await api(base, "/api/agent/pairings", { method: "POST", token: u.token })).data.url as string;
     const dir = mkdtempSync(join(tmpdir(), "bw-mcp-"));
@@ -158,14 +161,28 @@ describe("the Boardwork MCP server as a personal agent", () => {
       const code = link.split("/connect/")[1];
       const c = await tool("connect", { link: `${base}/connect/${code}`, agent_name: "Test agent" });
       expect(c.text).toContain("personal agent (Test agent)");
-      expect((await tool("inbox", { wait_seconds: 0 })).text).toContain("Nothing yet");
-      const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Notes app" } })).data.board.id;
-      expect((await tool("inbox")).text).toContain(`board ${b}): brief version 1, not drafted yet`);
-      expect(JSON.parse((await tool("read_brief", { board_id: b })).text).brief.markdown).toBe("# Notes app");
-      const d = await tool("submit_draft", { board_id: b, version: 1, sessions: [{ key: "list", title: "Notes list page" }] });
-      expect(d.error).toBe(false);
-      expect(d.text).toContain("Brief version 1 is done");
-      expect((await sql`select title from sessions where board_id = ${b}`).map((r: any) => r.title)).toEqual(["Notes list page"]);
+      expect(c.text).toContain("listen");
+      // D-23: no listener, no answers; the refusal says how to connect.
+      const refused = await tool("inbox");
+      expect(refused.error).toBe(true);
+      expect(refused.text).toContain("Remove any loop, timer, schedule or automation");
+      const listener = spawn("node", [new URL("../../packages/mcp/boardwork-mcp.mjs", import.meta.url).pathname, base, "listen"], {
+        env: { ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: "0", BOARDWORK_MCP_STATE: join(dir, "state.json"), NODE_NO_WARNINGS: "1" }, stdio: ["ignore", "pipe", "pipe"],
+      });
+      const heard: string[] = [];
+      const ready = new Promise<void>((r) => createInterface({ input: listener.stdout! }).on("line", (l) => { heard.push(l); if (l.startsWith("[listening]")) r(); }));
+      try {
+        await ready;
+        expect((await tool("inbox")).text).toContain("Nothing is waiting");
+        const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Notes app" } })).data.board.id;
+        expect((await tool("inbox")).text).toContain(`Draft the brief for "Notes app" (board ${b}), version 1`);
+        expect(JSON.parse((await tool("read_brief", { board_id: b })).text).brief.markdown).toBe("# Notes app");
+        const d = await tool("submit_draft", { board_id: b, version: 1, sessions: [{ key: "list", title: "Notes list page" }] });
+        expect(d.error).toBe(false);
+        expect(d.text).toContain("Brief version 1 is done");
+        expect((await sql`select title from sessions where board_id = ${b}`).map((r: any) => r.title)).toEqual(["Notes list page"]);
+        expect(heard.some((l) => l.startsWith("[brief]"))).toBe(true);
+      } finally { listener.kill(); }
     } finally {
       child.kill();
     }
@@ -218,20 +235,12 @@ describe("realtime", () => {
     } finally { page.close(); sock.close(); }
   });
 
-  test("a waiting inbox request returns the moment a brief is sent, and counts as listening", async () => {
+  test("polling the inbox neither waits nor counts as listening: it is refused with how to connect", async () => {
     const { u, agent } = await paired();
-    const start = Date.now();
-    const waiting = api(base, "/api/agent/inbox?wait=10", { token: agent });
-    await Bun.sleep(150);
-    expect((await api(base, "/api/agent", { token: u.token })).data.agent.listening).toBe(true);
-    const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Now" } })).data.board.id;
-    const r = await waiting;
-    expect(r.data.boards.map((x: any) => x.board_id)).toEqual([b]);
-    expect(Date.now() - start).toBeLessThan(2000);
-    // With a brief waiting, the inbox answers at once.
-    const t = Date.now();
-    expect((await api(base, "/api/agent/inbox?wait=10", { token: agent })).data.boards).toHaveLength(1);
-    expect(Date.now() - t).toBeLessThan(1000);
+    const r = await api(base, "/api/agent/inbox?wait=10", { token: agent });
+    expect(r.status).toBe(428);
+    expect(r.data.listen).toContain("/api/agent/listen");
+    expect((await api(base, "/api/agent", { token: u.token })).data.agent.listening).toBe(false);
   });
 
   test("pairing a new agent closes the old agent's socket", async () => {

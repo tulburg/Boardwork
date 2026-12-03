@@ -1,7 +1,7 @@
 // S-15: the agent working a session reports its model, branch, diff size and pull request, and the
 // board's cards carry them.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { api, tlsServer, user } from "../../test/helpers";
+import { api, listen, tlsServer, user } from "../../test/helpers";
 
 let srv: Awaited<ReturnType<typeof tlsServer>>, base: string;
 beforeAll(async () => { srv = await tlsServer(); base = `https://localhost:${srv.port}`; });
@@ -13,6 +13,7 @@ async function building() {
   const u = await user();
   const link = await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
   const agent = (await api(base, `/connect/${link.data.url.split("/connect/")[1]}/pair`, { method: "POST", body: { agent_name: "Codex" } })).data.token;
+  await listen(base, agent);
   const b = (await api(base, "/api/boards", { method: "POST", token: u.token, body: { brief: "# Notes", build_mode: "approval" } })).data.board.id;
   const r = await api(base, `/api/agent/boards/${b}/draft`, { method: "POST", token: agent, body: { version: 1, sessions: [{ key: "a", title: "Notes page", ...complete, stage: "review" }] } });
   const id = r.data.stages[0].id;

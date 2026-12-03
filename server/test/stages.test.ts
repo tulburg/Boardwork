@@ -3,10 +3,11 @@
 // talking on a drafted session reach the drafting agent.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { sql } from "../src/db";
-import { api, member, tlsServer, user } from "../../test/helpers";
+import { api, listen, member, tlsServer, user } from "../../test/helpers";
 
 let srv: Awaited<ReturnType<typeof tlsServer>>, base: string;
 beforeAll(async () => {
+  process.env.BOARDWORK_LISTEN_GRACE_MS = "100";
   srv = await tlsServer();
   base = `https://localhost:${srv.port}`;
 });
@@ -16,7 +17,9 @@ async function paired() {
   const u = await user();
   const link = await api(base, "/api/agent/pairings", { method: "POST", token: u.token });
   const r = await api(base, `/connect/${link.data.url.split("/connect/")[1]}/pair`, { method: "POST", body: { agent_name: "Claude Code" } });
-  return { u, agent: r.data.token as string };
+  // D-23: the agent holds its live connection while it works.
+  const live = await listen(base, r.data.token);
+  return { u, agent: r.data.token as string, live };
 }
 
 async function boardOf(o: { build_mode?: "auto" | "approval" } = {}) {
@@ -166,7 +169,7 @@ test("choice and multi questions carry options, and answers must pick from them"
 });
 
 // Agents do what they are told: after Build, every answer the agent reads says to build it.
-test("after Build the inbox opens with what to do, tells a polling agent to listen, and start gives the steps", async () => {
+test("after Build the inbox opens with what to do, and start gives the steps", async () => {
   const { u, agent, b, draft } = await boardOf();
   const r = await draft([{ key: "a", title: "Cart page", ...complete, stage: "review" }]);
   const id = r.data.stages[0].id;
@@ -174,10 +177,48 @@ test("after Build the inbox opens with what to do, tells a polling agent to list
   const box = await api(base, "/api/agent/inbox", { token: agent });
   expect(Object.keys(box.data)[0]).toBe("do");
   expect(box.data.do[0]).toStartWith(`Build "Cart page" (session ${id}) now`);
-  expect(box.data.listen).toContain("Remove any loop, timer, schedule or automation");
   const card = (await api(base, `/api/boards/${b}/sessions`, { token: u.token })).data.sessions[0];
-  expect(card.owner_agent).toEqual({ name: "Claude Code", listening: false });
+  expect(card.owner_agent).toEqual({ name: "Claude Code", listening: true });
   const start = await api(base, `/api/agent/sessions/${id}/start`, { method: "POST", token: agent });
   expect(start.data.next[0]).toContain("/api/rules");
   expect(start.data.next.join(" ")).toContain('{"state": "active"}');
+});
+
+// D-23: Boardwork answers a personal agent only while it holds a live connection.
+test("without a live connection the agent is refused with how to connect, and so is the session it builds", async () => {
+  const { u, agent, live, draft } = await boardOf();
+  const r = await draft([{ key: "a", title: "Cart page", ...complete, stage: "review" }]);
+  const id = r.data.stages[0].id;
+  await api(base, `/api/sessions/${id}/build`, { method: "POST", token: u.token });
+  const tok = (await api(base, `/api/agent/sessions/${id}/start`, { method: "POST", token: agent })).data.token;
+  live.close();
+  await Bun.sleep(400);
+  for (const path of ["/api/agent/inbox", `/api/agent/sessions/${id}`]) {
+    const no = await api(base, path, { token: agent });
+    expect(no.status).toBe(428);
+    expect(no.data.listen).toContain("listen");
+    expect(no.data.listen).toContain("Remove any loop, timer, schedule or automation");
+  }
+  expect((await api(base, `/api/sessions/${id}/timeline`, { token: tok })).status).toBe(428);
+  // Who it is and the listen stream itself stay open to it.
+  expect((await api(base, "/api/agent", { token: agent })).status).toBe(200);
+  const back = await listen(base, agent);
+  expect((await api(base, "/api/agent/inbox", { token: agent })).status).toBe(200);
+  expect((await api(base, `/api/sessions/${id}/timeline`, { token: tok })).status).toBe(200);
+  back.close();
+});
+
+test("messages on a session the agent is building reach it over its connection", async () => {
+  const { u, agent, draft } = await boardOf();
+  const r = await draft([{ key: "a", title: "Cart page", ...complete, stage: "review" }]);
+  const id = r.data.stages[0].id;
+  await api(base, `/api/sessions/${id}/build`, { method: "POST", token: u.token });
+  const tok = (await api(base, `/api/agent/sessions/${id}/start`, { method: "POST", token: agent })).data.token;
+  await api(base, `/api/sessions/${id}/state`, { method: "POST", token: tok, body: { state: "active" } });
+  await api(base, `/api/sessions/${id}/timeline`, { method: "POST", token: tok, body: { kind: "report", body: "Started." } });
+  expect((await api(base, "/api/agent/inbox", { token: agent })).data.conversations).toEqual([]);
+  await api(base, `/api/sessions/${id}/chat`, { method: "POST", token: u.token, body: { body: "Use the blue button." } });
+  const box = await api(base, "/api/agent/inbox", { token: agent });
+  expect(box.data.conversations).toEqual([expect.objectContaining({ session_id: id })]);
+  expect(box.data.do.join(" ")).toContain("Cart page");
 });

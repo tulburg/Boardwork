@@ -163,7 +163,7 @@ export function SectionsPanel({ sections, counts, onRename, onAdd }: { sections:
 // S-30: what the board owner's agent is doing with the brief, in one line.
 export function agentStatus(agent: PersonalAgent, state: string): string {
   if (state === "drafting") return `${agent.name} is drafting this board's sessions`;
-  return agent.listening ? `${agent.name} has the brief and is starting` : `The brief is waiting for ${agent.name}. It is not listening right now and picks the brief up when it next checks in.`;
+  return agent.listening ? `${agent.name} has the brief and is starting` : `The brief is waiting for ${agent.name}. It is not connected right now; Boardwork answers it only once its listener is running.`;
 }
 
 // S-22, S-29: the brief goes to the owner's personal agent. A board-scoped drafting token can still

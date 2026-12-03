@@ -67,3 +67,16 @@ export async function api(base: string, path: string, o: { method?: string; toke
   let data: any = text; try { data = JSON.parse(text); } catch {}
   return { status: res.status, data, headers: res.headers };
 }
+
+// D-23: a personal agent works only while it holds a live connection. Opens its listen stream and
+// waits until Boardwork has it; close() drops it.
+export async function listen(base: string, token: string) {
+  const ctl = new AbortController();
+  const res = await fetch(`${base}/api/agent/listen`, { headers: { authorization: `Bearer ${token}` }, signal: ctl.signal, tls: { rejectUnauthorized: false } } as any);
+  if (res.status !== 200) throw new Error(`listen answered ${res.status}`);
+  const reader = res.body!.getReader();
+  const { value } = await reader.read();
+  if (!new TextDecoder().decode(value).includes("event: ready")) throw new Error("listen did not get ready");
+  void (async () => { try { for (;;) { const r = await reader.read(); if (r.done) break; } } catch {} })();
+  return { close: () => ctl.abort() };
+}

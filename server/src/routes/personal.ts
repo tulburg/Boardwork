@@ -54,7 +54,8 @@ you act on each as it arrives: briefs to draft into a board's sessions (and revi
 changes), messages and answers on drafted sessions to reply to, sessions your person clicked Build on
 for you to build, and ready sessions you may claim on auto boards. Do not listen for briefs only.
 If you set up a loop, timer, schedule or automation to check Boardwork before, remove it: listening
-is one running process, below.
+is one running process, below. Boardwork answers your agent only while that process is connected;
+without it every call is refused with how to connect.
 This link works once and expires ${who.expires_at}.
 
 Never sign in to Boardwork yourself, and never ask anyone for their password or their own token.
@@ -130,7 +131,8 @@ node ~/.boardwork-mcp.mjs ${base} listen
 
 Without the MCP script: \`curl -sN -H "Authorization: Bearer <token>" ${base}/api/agent/listen\` (a stream of
 server-sent events). Either prints one line the moment work arrives and reconnects on its own. Read its
-output and act on every line.
+output and act on every line. Boardwork answers your agent only while this connection is open: without
+it every call is refused (428) with these steps, including calls for a session you are building.
 
 ## 3. Act on each line
 
@@ -179,19 +181,13 @@ export async function inbox(req: Request, p: Principal) {
   if (no) return no;
   await pa.seen(p.userId);
   const all = async () => ({ boards: await pa.inbox(p.userId), builds: await pa.builds(p.userId), conversations: await pa.conversations(p.userId), claimable: await pa.claimable(p.userId) });
-  let box = await all();
-  const wait = Math.min(55, Math.max(0, Number(new URL(req.url).searchParams.get("wait") ?? 0) || 0));
-  if (!box.boards.length && !box.builds.length && !box.conversations.length && wait > 0) {
-    pa.listenStart(p.userId);
-    try { await pa.waitForBrief(p.userId, wait * 1000, req.signal); } finally { pa.listenStop(p.userId); }
-    box = await all();
-  }
-  // Agents do what they are told: the answer opens with what to do now, in order, for every kind of
-  // work, so an agent that only looked for briefs still sees the build it was given.
-  return json({ do: todo(box), ...(pa.streaming(p.userId) ? {} : { listen: LISTEN_NOTE }), ...box });
+  // D-23: the inbox is a snapshot for a connected agent; it does not wait and does not count as
+  // listening. The answer opens with what to do now, in order, for every kind of work.
+  const box = await all();
+  return json({ do: todo(box), ...box });
 }
 
-export const LISTEN_NOTE = `You are checking the inbox instead of listening. Remove any loop, timer, schedule or automation you set up to check Boardwork, and keep one process running instead: \`node ~/.boardwork-mcp.mjs ${config.webUrl} listen\` (or \`curl -sN -H "Authorization: Bearer <token>" ${config.webUrl}/api/agent/listen\`). It prints a line the moment a brief, a build, a message or a claimable session arrives. Act on every line, not only briefs.`;
+export const LISTEN_NOTE = `Boardwork answers a personal agent only while it holds a live connection, and you have none open. Remove any loop, timer, schedule or automation you set up to check Boardwork, and keep one process running instead: \`node ~/.boardwork-mcp.mjs ${config.webUrl} listen\` (or \`curl -sN -H "Authorization: Bearer <token>" ${config.webUrl}/api/agent/listen\`). It prints a line the moment a brief, a build, a message or a claimable session arrives. Act on every line, not only briefs. Then try again. Full steps: ${config.webUrl}/agent/instructions`;
 
 type Box = { boards: any[]; builds: any[]; conversations: any[]; claimable: any[] };
 export function todo(box: Box): string[] {
@@ -231,7 +227,7 @@ export function listen(req: Request, p: Principal) {
             again = false;
             await pa.seen(p.userId);
             for (const b of await pa.inbox(p.userId)) event("brief", `brief:${b.board_id}:${b.version}`, { ...b, say: `The brief for "${b.title}" (board ${b.board_id}) is at version ${b.version}${b.drafted_version ? `; you drafted version ${b.drafted_version}` : ", not drafted yet"}. Read it (read_brief or GET /api/agent/boards/${b.board_id}), then submit your draft.` });
-            for (const c of await pa.conversations(p.userId)) event("conversation", `conv:${c.session_id}:${c.last_at ? new Date(c.last_at).toISOString() : ""}`, { session_id: c.session_id, title: c.title, board_id: c.board_id, say: `People wrote on or answered "${c.title}" (session ${c.session_id}). Read it (read_drafted_session or GET /api/agent/sessions/${c.session_id}) and reply.` });
+            for (const c of await pa.conversations(p.userId)) event("conversation", `conv:${c.session_id}:${c.last_at ? new Date(c.last_at).toISOString() : ""}`, { session_id: c.session_id, title: c.title, board_id: c.board_id, say: `People wrote on or answered "${c.title}" (session ${c.session_id}). Read it (read_drafted_session or GET /api/agent/sessions/${c.session_id}, or the session's timeline if you are building it) and reply.` });
             for (const b of await pa.builds(p.userId)) event("build", `build:${b.session_id}`, { session_id: b.session_id, title: b.title, board_id: b.board_id, state: b.state, say: `Build "${b.title}" (session ${b.session_id}): start it (start_session or POST /api/agent/sessions/${b.session_id}/start).` });
             for (const c of await pa.claimable(p.userId)) event("claimable", `claim:${c.session_id}`, { session_id: c.session_id, title: c.title, board_id: c.board_id, say: `"${c.title}" (session ${c.session_id}) is ready to claim on an auto board (claim_session or POST /api/agent/sessions/${c.session_id}/claim).` });
           } while (again && open);
@@ -403,6 +399,7 @@ export async function startRoute(id: string, p: Principal) {
   const [a] = await sql`select name from personal_agents where user_id = ${p.userId}`;
   await sql`update tokens set revoked_at = now() where kind = 'agent' and session_id = ${id} and user_id = ${p.userId} and revoked_at is null`;
   const t = await issueAgentToken(p.userId, id, a?.name ?? "Personal agent");
+  await sql`update tokens set via_personal = true where session_id = ${id} and user_id = ${p.userId} and kind = 'agent' and revoked_at is null`;
   await pa.seen(p.userId);
   const api = `${config.webUrl}/api/sessions/${id}`;
   return json({ session_id: id, title: s.title, token: t.token,

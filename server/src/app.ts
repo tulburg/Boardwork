@@ -23,6 +23,10 @@ import * as tokens from "./routes/tokens";
 import * as uploads from "./routes/uploads";
 import { unfurl } from "./routes/unfurl";
 import * as work from "./routes/work";
+import { isListening } from "./personal";
+import { LISTEN_NOTE } from "./routes/personal";
+// D-23: what a personal agent reaches without a live connection: who it is, and the listen stream.
+const LIVE_FREE = new Set(["/api/me", "/api/agent", "/api/agent/listen", "/api/agent/pairings"]);
 import type { Principal } from "./tokens";
 import { agentOp, boardRulebook } from "./rulebook";
 
@@ -204,6 +208,11 @@ export async function handle(req: Request): Promise<Response> {
     if (p.kind === "drafter" && !DRAFTER_PATHS.has(pathname)) return err(403, "a drafting token only reads the brief and posts the draft (/api/draft)");
     // S-20: an invited agent loads the board's rules of engagement before it changes anything.
     if (p.kind === "agent" && p.rulesPending && req.method !== "GET") return err(428, "load the board's rules of engagement first: GET /api/rules");
+    // D-23: a personal agent (and a session it took with start) works only while it holds a live
+    // connection: the listen stream or its socket room. Polling gets the way to connect, not work.
+    if (((p.kind === "personal" && !LIVE_FREE.has(pathname)) || (p.kind === "agent" && p.viaPersonal)) && !isListening(p.userId)) {
+      return json({ error: "connect first: Boardwork answers your agent only while it holds a live connection", listen: LISTEN_NOTE }, 428);
+    }
     // S-24: the org's rulebook switches agent actions on or off for the org's boards.
     if (p.kind === "agent" || p.kind === "drafter") {
       const op = agentOp(req.method, pathname);
