@@ -41,6 +41,26 @@ bun test
 bun run typecheck
 ```
 
+## Desktop app
+
+The desktop app is a window around the web app, so it signs in the same way. It loads
+`BOARDWORK_WEB_URL` (default `http://localhost:3000`).
+
+- Links: `boardwork://board/<id>` and `boardwork://session/<id>` open that board or session in the
+  app. The web app shows an "Open in the desktop app" link on board and session pages.
+- Artifacts open in their own window. In a browser they open in a new tab.
+- Notifications show as system notifications. In a browser they use the browser's notifications.
+
+Links only reach a bundled app, so build one:
+
+```
+bun run bundle:desktop   # desktop/target/debug/bundle/macos/Boardwork.app
+```
+
+Open the bundle once so macOS registers the `boardwork://` scheme. Run it with `BOARDWORK_SMOKE=1`
+to show a test notification and a test artifact window. Web app hosts other than localhost must
+be added to `remote.urls` in `desktop/capabilities/default.json`.
+
 ## Sign-in and tokens
 
 Users sign in with GitHub. Create an OAuth app at github.com/settings/developers with the

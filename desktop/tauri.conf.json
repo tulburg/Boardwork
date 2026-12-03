@@ -2,17 +2,35 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Boardwork",
   "version": "0.1.0",
-  "identifier": "dev.boardwork.app",
+  "identifier": "dev.boardwork.desktop",
   "build": {
     "devUrl": "http://localhost:3000",
-    "frontendDist": "../web"
+    "frontendDist": "../web/public"
   },
   "app": {
-    "windows": [{ "title": "Boardwork", "width": 1280, "height": 820 }],
-    "security": { "csp": null }
+    "windows": [],
+    "security": {
+      "csp": null
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
-    "active": false,
-    "icon": ["icons/icon.icns", "icons/icon.png"]
+    "active": true,
+    "icon": [
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "targets": [
+      "app"
+    ]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "boardwork"
+        ]
+      }
+    }
   }
 }

@@ -7,6 +7,8 @@ const server = Bun.serve({
   development: true,
   routes: {
     "/": index,
+    "/board/:id": index,
+    "/session/:id": index,
     "/favicon.png": new Response(Bun.file(new URL("./public/favicon.png", import.meta.url))),
   },
 });
