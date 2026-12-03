@@ -130,3 +130,9 @@ export type TimelineEntry = {
 export const getTimeline = (id: string) => call<{ entries: TimelineEntry[] }>(`/api/sessions/${id}/timeline`).then((d) => d.entries);
 export const postMessage = (id: string, body: string) =>
   call<{ entry: TimelineEntry }>(`/api/sessions/${id}/timeline`, { method: "POST", body: JSON.stringify({ kind: "message", body }) }).then((d) => d.entry);
+
+// Questions that block a session (S-17), and a board's sessions.
+export const answerQuestion = (questionId: string, answer: string) =>
+  call<{ state: string; open: number }>(`/api/questions/${questionId}/answer`, { method: "POST", body: JSON.stringify({ answer }) });
+export type BoardSession = { id: string; title: string; state: SessionSummary["state"]; kind: "design" | "code"; author: string; open_questions: number };
+export const getBoardSessions = (id: string) => call<{ sessions: BoardSession[] }>(`/api/boards/${id}/sessions`).then((d) => d.sessions);

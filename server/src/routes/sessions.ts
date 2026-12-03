@@ -1,4 +1,4 @@
-import { sessionAccess } from "../access";
+import { boardAccess, sessionAccess } from "../access";
 import { sql } from "../db";
 import { modeRefuses } from "../modes";
 import { body, err, json } from "../http";
@@ -51,4 +51,14 @@ export async function diff(req: Request, id: string, p: Principal) {
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < 1) return err(400, "compare two versions: ?from=1&to=2");
   const d = await compareSpecs(id, from, to);
   return d ? json(d) : err(404, "no such version");
+}
+
+// A board's sessions, blocked first, with how many questions each has open (S-17).
+export async function ofBoard(id: string, p: Principal) {
+  if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
+  const rows = await sql`select s.id, s.title, s.state, s.kind, u.login as author,
+      (select count(*)::int from session_questions q where q.session_id = s.id and q.answer is null) as open_questions
+    from sessions s join users u on u.id = s.author_id where s.board_id = ${id}
+    order by (s.state = 'blocked') desc, s.created_at`;
+  return json({ sessions: rows });
 }

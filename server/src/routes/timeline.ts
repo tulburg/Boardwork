@@ -19,6 +19,7 @@ export async function add(req: Request, id: string, p: Principal) {
   const { kind, body: text, data, reply_to } = await body<{ kind?: Kind; body?: string; data?: unknown; reply_to?: string }>(req);
   if (!kind || !KINDS.includes(kind)) return err(400, `kind must be one of ${KINDS.join(", ")}`);
   if (p.kind === "user" && kind !== "message") return err(403, "people post messages; the other entries come from the session's agent");
+  if (kind === "question") return err(400, "ask questions with POST /api/sessions/<id>/questions");
   if (p.kind === "agent" && !(AGENT_KINDS as readonly string[]).includes(kind)) return err(403, "agents reply to messages rather than post them");
   const b = String(text ?? "").trim();
   if (!b && kind !== "todo" && kind !== "design") return err(400, "an entry needs a body");

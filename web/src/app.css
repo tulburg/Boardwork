@@ -92,6 +92,16 @@
 .session-head .crumb { font-size: var(--text-sm); color: var(--muted); text-decoration: none; }
 .session-head .board-title .sp { flex: 1; }
 .session-head .author { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-2); }
+.session-list { display: flex; flex-direction: column; gap: var(--space-6); max-width: 720px; }
+.session-list section { display: flex; flex-direction: column; gap: var(--space-2); }
+.session-list h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-strong); color: var(--text); }
+.session-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.session-list a { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); color: var(--text); text-decoration: none; }
+.session-list li.blocked a { border-color: var(--amber-line); background: var(--amber-bg); }
+.session-list .t { flex: 1; min-width: 0; }
+.session-list .q { font-size: var(--text-sm); color: var(--amber-text); }
+.session-list .by { font-size: var(--text-sm); color: var(--muted); }
+@media (hover: hover) { .session-list a:hover { border-color: var(--line); } }
 .timeline-page { display: flex; flex-direction: column; gap: var(--space-6); max-width: 720px; }
 .context-view { max-width: 720px; }
 .spec-versions .why { grid-column: 2; color: var(--text-2); font-size: var(--text-sm); }

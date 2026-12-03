@@ -2,7 +2,7 @@
 // own treatment; a message from a person, with the agent's reply, is the one major event.
 import { Avatar, Composer, Empty, Markdown, Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type TimelineEntry, getTimeline, postMessage } from "../api";
+import { type TimelineEntry, answerQuestion, getTimeline, postMessage } from "../api";
 import { openArtifact } from "../desktop";
 import { realtime } from "../realtime";
 
@@ -36,7 +36,19 @@ export function MessageEvent({ e }: { e: TimelineEntry }) {
   );
 }
 
-export function Entry({ e }: { e: TimelineEntry }) {
+// What the viewer may do: write access answers decisions; any signed-in viewer answers blockers.
+export type Viewer = { access: "read" | "write" };
+const TARGET = { author: "the author", supervisor: "the supervisor", watchers: "the watchers" } as const;
+
+export function canAnswer(e: TimelineEntry, viewer?: Viewer) {
+  return !!viewer && e.data?.answer == null && !!e.data?.question_id && (!e.data?.decision || viewer.access === "write");
+}
+
+function AnswerBox({ e }: { e: TimelineEntry }) {
+  return <Composer surface="question" onSend={async (m) => void (await answerQuestion(e.data.question_id, m.markdown))} />;
+}
+
+export function Entry({ e, viewer }: { e: TimelineEntry; viewer?: Viewer }) {
   if (e.kind === "message") return <MessageEvent e={e} />;
   const k = e.kind;
   if (k === "step") {
@@ -66,9 +78,15 @@ export function Entry({ e }: { e: TimelineEntry }) {
       <div className={answered ? "bw-ev question" : "bw-ev question open"} data-kind="question">
         <Who e={e} />
         <div className="body">
-          <Line e={e} title={e.data?.decision ? "Decision question" : "Question"} />
+          <Line e={e} title={`${e.data?.decision ? "Decision question" : "Blocked"}${e.data?.target ? ` for ${TARGET[e.data.target as keyof typeof TARGET]}` : ""}`} />
           <div className="d"><Markdown source={e.body} /></div>
-          {answered ? <div className="answer"><Markdown source={e.data.answer} /><span className="by">{`Answered by @${e.data.answered_by}`}</span></div> : <div className="answer"><span className="by">Waiting for an answer</span></div>}
+          {answered ? (
+            <div className="answer"><Markdown source={e.data.answer} /><span className="by">{`Answered by @${e.data.answered_by}`}</span></div>
+          ) : canAnswer(e, viewer) ? (
+            <div className="answer"><AnswerBox e={e} /></div>
+          ) : (
+            <div className="answer"><span className="by">{viewer && e.data?.decision ? "Waiting for an answer. Only members with access to this session answer its decisions." : "Waiting for an answer"}</span></div>
+          )}
         </div>
       </div>
     );
@@ -97,14 +115,18 @@ export function Entry({ e }: { e: TimelineEntry }) {
   );
 }
 
-export function TimelineView({ entries }: { entries: TimelineEntry[] }) {
+export function TimelineView({ entries, viewer }: { entries: TimelineEntry[]; viewer?: Viewer }) {
   if (!entries.length) return <Empty title="Nothing has happened yet">Reports, steps, decisions and messages show here as the session works.</Empty>;
-  return <div className="bw-tl">{entries.map((e) => <Entry key={e.id} e={e} />)}</div>;
+  return <div className="bw-tl">{entries.map((e) => <Entry key={e.id} e={e} viewer={viewer} />)}</div>;
 }
 
-// Live: a new entry is appended; a reply to a message joins that message's event.
+// Live: a new entry is appended; an updated one (an answered question) replaces itself; a reply
+// to a message joins that message's event.
 export function merge(list: TimelineEntry[], e: TimelineEntry): TimelineEntry[] {
-  if (list.some((x) => x.id === e.id)) return list;
+  const at = list.findIndex((x) => x.id === e.id);
+  if (at >= 0) return JSON.stringify(list[at]) === JSON.stringify({ ...e, reply: list[at]!.reply }) ? list : list.map((x, n) => (n === at ? { ...e, reply: x.reply } : x));
+  const inReply = list.findIndex((x) => x.reply?.id === e.id);
+  if (inReply >= 0) return list;
   if (e.kind === "reply" && e.reply_to) {
     const i = list.findIndex((x) => x.id === e.reply_to);
     if (i >= 0 && !list[i]!.reply) return list.map((x, n) => (n === i ? { ...x, reply: e } : x));
@@ -112,7 +134,8 @@ export function merge(list: TimelineEntry[], e: TimelineEntry): TimelineEntry[] 
   return [...list, e];
 }
 
-export function TimelineTab({ id, canPost }: { id: string; canPost: boolean }) {
+export function TimelineTab({ id, access }: { id: string; access: Viewer["access"] }) {
+  const canPost = access === "write";
   const [entries, setEntries] = useState<TimelineEntry[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -125,7 +148,7 @@ export function TimelineTab({ id, canPost }: { id: string; canPost: boolean }) {
   if (!entries) return <Spinner />;
   return (
     <div className="timeline-page">
-      <TimelineView entries={entries} />
+      <TimelineView entries={entries} viewer={{ access }} />
       {canPost && <Composer surface="session" onSend={async (m) => { const r = await postMessage(id, m.markdown); setEntries((l) => merge(l ?? [], r)); }} />}
     </div>
   );

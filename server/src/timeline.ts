@@ -4,8 +4,9 @@
 import { sql } from "./db";
 import { emit } from "./events";
 
-export const AGENT_KINDS = ["report", "step", "todo", "decision", "question", "comment", "reply", "design"] as const;
-export const KINDS = [...AGENT_KINDS, "message"] as const;
+// Questions are asked through the questions API (S-17), which also blocks the session.
+export const AGENT_KINDS = ["report", "step", "todo", "decision", "comment", "reply", "design"] as const;
+export const KINDS = [...AGENT_KINDS, "question", "message"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export type Who = { id: string; login: string; name: string | null; avatar_url: string | null; agent: boolean };
@@ -62,4 +63,12 @@ export async function messageIn(sessionId: string, id: string) {
   if (!/^\d+$/.test(id)) return false;
   const [m] = await sql`select 1 from timeline_entries where id = ${id}::bigint and session_id = ${sessionId} and kind = 'message'`;
   return !!m;
+}
+
+// Merges new data into an entry (a question being answered) and sends the updated entry live.
+export async function updateEntryData(sessionId: string, id: string, data: object, actor: string) {
+  await sql`update timeline_entries set data = data || ${data} where id = ${id}::bigint and session_id = ${sessionId}`;
+  const [full] = (await rows(sessionId, id)).map(row);
+  if (full) await emit(`session:${sessionId}`, "timeline.entry", actor, full);
+  return full ?? null;
 }

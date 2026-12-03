@@ -41,14 +41,12 @@ describe("session timeline", () => {
     await post(s, agent, { kind: "todo", data: { items: [{ text: "Callback", done: true }, { text: "Tests" }] } });
     await post(s, agent, { kind: "step", body: "Wrote the callback", data: { done: true } });
     await post(s, agent, { kind: "decision", body: "Hash tokens with SHA-256" });
-    await post(s, agent, { kind: "question", body: "GitHub only?", data: { answer: "GitHub and GitLab", answered_by: "tolu", decision: true } });
     await post(s, agent, { kind: "comment", body: "The OAuth app needs a callback URL." });
     await post(s, agent, { kind: "design", body: "Pick a sign-in layout", data: { url: "https://example.com/design/1", title: "Sign-in, 3 variants" } });
     const { entries } = (await api(base, `/api/sessions/${s}/timeline`, { token: me.token })).data;
-    expect(entries.map((e: any) => e.kind)).toEqual(["report", "todo", "step", "decision", "question", "comment", "design"]);
+    expect(entries.map((e: any) => e.kind)).toEqual(["report", "todo", "step", "decision", "comment", "design"]);
     expect(entries[1].data.items).toEqual([{ text: "Callback", done: true }, { text: "Tests", done: false }]);
-    expect(entries[4].data).toMatchObject({ answer: "GitHub and GitLab", decision: true });
-    expect(entries[6].data).toEqual({ url: "https://example.com/design/1", title: "Sign-in, 3 variants" });
+    expect(entries[5].data).toEqual({ url: "https://example.com/design/1", title: "Sign-in, 3 variants" });
   });
 
   test("people post messages and agents post the rest", async () => {
@@ -60,6 +58,7 @@ describe("session timeline", () => {
     expect((await post(s, agent, { kind: "todo", data: {} })).status).toBe(400);
     expect((await post(s, me.token, { kind: "message", body: "  " })).status).toBe(400);
     expect((await post(s, me.token, { kind: "shout", body: "x" })).status).toBe(400);
+    expect((await post(s, agent, { kind: "question", body: "x" })).status).toBe(400); // asked through /questions (S-17)
   });
 
   test("a reply must answer a message in the same session", async () => {

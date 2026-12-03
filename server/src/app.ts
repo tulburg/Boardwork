@@ -4,6 +4,7 @@ import { caller, err, json } from "./http";
 import * as auth from "./routes/auth";
 import * as boards from "./routes/boards";
 import * as context from "./routes/context";
+import * as questions from "./routes/questions";
 import * as sessions from "./routes/sessions";
 import * as sharing from "./routes/sharing";
 import * as timeline from "./routes/timeline";
@@ -52,6 +53,10 @@ const api: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/sessions\/([\w-]+)\/context$/, (r, [id], p) => context.add(r, id!, p)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/timeline$/, (_r, [id], p) => timeline.list(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/timeline$/, (r, [id], p) => timeline.add(r, id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/questions$/, (_r, [id], p) => questions.list(id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/questions$/, (r, [id], p) => questions.create(r, id!, p)],
+  ["POST", /^\/api\/questions\/([\w-]+)\/answer$/, (r, [id], p) => questions.answerRoute(r, id!, p)],
+  ["GET", /^\/api\/boards\/([\w-]+)\/sessions$/, (_r, [id], p) => sessions.ofBoard(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];
 

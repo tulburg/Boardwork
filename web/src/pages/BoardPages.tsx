@@ -2,9 +2,9 @@
 // its settings. They share a header with the board's title and tabs.
 import { Attachments, Button, Composer, Empty, Markdown, Pill, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type BoardMode, type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, getBoard, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
+import { type BoardMode, type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, getBoard, getBoardSessions, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
 import { appLink, inDesktop } from "../desktop";
-import { navigate } from "../nav";
+import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
 import { ModeSwitch } from "./BoardMode";
 import { BUILD_MODES, BuildModeChoice } from "./BuildMode";
@@ -64,12 +64,42 @@ export function BoardPage({ me, id, tab }: { me?: Me | null; id: string; tab: Bo
   );
 }
 
+// Until the board view (S-15) is built, the board's home lists its sessions, blocked first (S-17).
+export function SessionList({ sessions }: { sessions: BoardSession[] }) {
+  const blocked = sessions.filter((s) => s.state === "blocked");
+  const rest = sessions.filter((s) => s.state !== "blocked");
+  const row = (s: BoardSession) => (
+    <li key={s.id} className={s.state === "blocked" ? "blocked" : ""} data-session={s.id}>
+      <a href={`/session/${s.id}`} onClick={linkClick}>
+        <Pill state={s.state} />
+        <span className="t">{s.title}</span>
+        {s.open_questions > 0 && <span className="q">{s.open_questions === 1 ? "1 open question" : `${s.open_questions} open questions`}</span>}
+        <span className="by">{`@${s.author}`}</span>
+      </a>
+    </li>
+  );
+  return (
+    <div className="session-list">
+      {blocked.length > 0 && (<section><h2>{`Blocked (${blocked.length})`}</h2><ul>{blocked.map(row)}</ul></section>)}
+      <section><h2>{blocked.length ? "Other sessions" : "Sessions"}</h2>{rest.length ? <ul>{rest.map(row)}</ul> : <p className="note">No other sessions.</p>}</section>
+    </div>
+  );
+}
+
 function BoardHome({ board }: { board: BoardSummary }) {
+  const [sessions, setSessions] = useState<BoardSession[] | null>(null);
+  useEffect(() => {
+    const load = () => getBoardSessions(board.id).then(setSessions, () => setSessions([]));
+    load();
+    const rt = realtime((e) => { if (e.type === "session.state") load(); });
+    rt.join(`board:${board.id}`);
+    return () => rt.close();
+  }, [board.id]);
   return (
     <div data-route={`board/${board.id}`}>
-      <Empty title={board.draft_state === "waiting" ? "Waiting for an agent to draft this board's sessions" : `${board.sessions} sessions`}>
-        The board view comes with the next build. Meanwhile the brief and settings are here.
-      </Empty>
+      {!sessions ? <Spinner /> : sessions.length ? <SessionList sessions={sessions} /> : (
+        <Empty title={board.draft_state === "waiting" ? "Waiting for an agent to draft this board's sessions" : "No sessions yet"}>The brief and settings are in the tabs above.</Empty>
+      )}
     </div>
   );
 }

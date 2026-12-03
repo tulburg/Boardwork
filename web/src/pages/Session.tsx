@@ -168,7 +168,7 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
         <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }]} />
       </SessionHead>
       <main className="board-body">
-        {tab === "timeline" ? <TimelineTab id={id} canPost={session.access === "write"} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
+        {tab === "timeline" ? <TimelineTab id={id} access={session.access} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
           <section className="brief-main">
             <div className="brief-bar">
               <span className="bw-mono">spec.md</span>

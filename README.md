@@ -109,7 +109,11 @@ cookie only from the web app's origin (`WEB_URL`).
 | `POST /api/sessions/<id>/context` | `{ kind, text, ref? }` records a `file` edited (ref: its path), `decision`, attached `document`, `output` file or `state` note. Members and the session's agent |
 | `GET /api/sessions/<id>/context`, `/context.md` | The session's context.md: files edited, decisions, attached documents, output files, current state. An agent working another session can read it once the session is completed, on a board its author can open |
 | `GET /api/sessions/<id>/timeline` | Everything that happened in the session, in order. Each message carries the agent's first reply as `reply` |
-| `POST /api/sessions/<id>/timeline` | `{ kind, body, data?, reply_to? }`. People post `message`; the session's agent posts `report`, `step` (`data.done`), `todo` (`data.items`), `decision`, `question` (`data.answer`, `answered_by`), `comment`, `design` (`data.url`, an http(s) link to the design) and `reply` (`reply_to` a message) |
+| `POST /api/sessions/<id>/timeline` | `{ kind, body, data?, reply_to? }`. People post `message`; the session's agent posts `report`, `step` (`data.done`), `todo` (`data.items`), `decision`, `comment`, `design` (`data.url`, an http(s) link to the design) and `reply` (`reply_to` a message) |
+| `POST /api/sessions/<id>/questions` | The session's agent asks `{ text, target, decision }` (`target`: `author`, `supervisor` or `watchers`; `decision` defaults to true). The question goes on the timeline and the session blocks |
+| `GET /api/sessions/<id>/questions` | The session's questions, each with `can_answer` for the caller |
+| `POST /api/questions/<id>/answer` | `{ answer }`. Decision questions need access to the session; other blockers are open to every viewer. The answer goes on the timeline and into context.md; answering the last open question returns the session to its previous state |
+| `GET /api/boards/<id>/sessions` | The board's sessions, blocked first, with open question counts |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |
