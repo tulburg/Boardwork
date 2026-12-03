@@ -149,8 +149,11 @@ export const postMessage = (id: string, body: string) =>
   call<{ entry: TimelineEntry }>(`/api/sessions/${id}/timeline`, { method: "POST", body: JSON.stringify({ kind: "message", body }) }).then((d) => d.entry);
 
 // Questions that block a session (S-17), and a board's sessions.
-export const answerQuestion = (questionId: string, answer: string) =>
-  call<{ state: string; open: number }>(`/api/questions/${questionId}/answer`, { method: "POST", body: JSON.stringify({ answer }) });
+export const answerQuestion = (questionId: string, answer: string, choices?: number[]) =>
+  call<{ state: string; open: number }>(`/api/questions/${questionId}/answer`, { method: "POST", body: JSON.stringify(choices ? { answer, choices } : { answer }) });
+// D-21: an open question as a board card shows it, answered on the card.
+export type QuestionKind = "text" | "choice" | "multi";
+export type OpenQuestion = { id: string; text: string; target: "author" | "supervisor" | "watchers"; decision: boolean; kind: QuestionKind; options: string[]; suggested: number | null };
 export type Stage = "drafting" | "review" | "ready";
 export type Requirement = { kind: "tool" | "permission"; name: string; available: boolean; note?: string };
 export type BoardSession = {
@@ -159,7 +162,7 @@ export type BoardSession = {
   description?: string; created_at?: string; started_at?: string | null; approved_at?: string | null; author_id?: string; author_name?: string | null; author_avatar?: string | null;
   // S-31: the stage of a pending session, what it carries, and who owns it once built.
   stage?: Stage; acceptance?: string[]; requirements?: Requirement[]; owner_id?: string | null; owner?: string | null; owner_name?: string | null; owner_avatar?: string | null;
-  question?: { text: string; target: "author" | "supervisor" | "watchers" } | null; steps?: { text: string; done: boolean }[]; watchers?: Watcher[]; agents?: RunningAgent[]; last_activity?: string | null;
+  question?: { text: string; target: "author" | "supervisor" | "watchers" } | null; questions?: OpenQuestion[]; steps?: { text: string; done: boolean }[]; watchers?: Watcher[]; agents?: RunningAgent[]; last_activity?: string | null;
 };
 export const getBoardSessions = (id: string) => call<{ sessions: BoardSession[] }>(`/api/boards/${id}/sessions`).then((d) => d.sessions);
 

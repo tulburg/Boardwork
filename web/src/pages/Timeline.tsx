@@ -4,6 +4,7 @@ import { openViewer } from "./Artifacts";
 import { Avatar, Composer, Empty, Markdown, Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
 import { type TimelineEntry, answerQuestion, getTimeline, postMessage } from "../api";
+import { AnswerPicker } from "./Board";
 import { openArtifact } from "../desktop";
 import { linkClick } from "../nav";
 import { realtime } from "../realtime";
@@ -47,7 +48,11 @@ export function canAnswer(e: TimelineEntry, viewer?: Viewer) {
   return !!viewer && e.data?.answer == null && !!e.data?.question_id && (!e.data?.decision || (viewer.talk ?? viewer.access === "write"));
 }
 
+// D-21: a choice question is answered by picking its options, as on the board card.
 function AnswerBox({ e }: { e: TimelineEntry }) {
+  if ((e.data?.kind === "choice" || e.data?.kind === "multi") && e.data?.options?.length) {
+    return <div className="card-question plain"><AnswerPicker q={{ id: e.data.question_id, text: e.body ?? "", kind: e.data.kind, options: e.data.options, suggested: e.data.suggested ?? null }} canAnswer /></div>;
+  }
   return <Composer surface="question" onSend={async (m) => void (await answerQuestion(e.data.question_id, m.markdown))} />;
 }
 

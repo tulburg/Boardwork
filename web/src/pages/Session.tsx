@@ -1,20 +1,19 @@
-// A session's page. It shows the session's spec.md (S-13): the current text, every version with
-// who changed it and why, editing, and a diff between any two versions; its context.md (S-14);
-// and its timeline (S-16), the default view. The timeline (S-16)
-// and the session window (S-15) build on this page.
-import { ChatLoading, ChatPanel, ChatToggle, useChat } from "./Chat";
+// A session's sheet over its board (D-21). It shows the session's timeline (S-16), the default view;
+// its details; its spec.md (S-13) with every version, editing and diffs; its context.md (S-14); its
+// design; and its chat.
+import { ChatLoading, ChatPanel, useChat } from "./Chat";
+import { CardQuestion, isFor } from "./Board";
 import { DesignTab } from "./Design";
 import { openViewer } from "./Artifacts";
-import { Avatar, AvatarStack, Button, Composer, Empty, Input, LiveDot, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
+import { Avatar, AvatarStack, Button, Composer, Empty, IconButton, Input, LiveDot, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersion, type Watcher, compareSpec, getContext, getSession, getSpec, saveSpec, watchSession } from "../api";
+import { type BoardSession, type BoardSummary, type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersion, type Watcher, compareSpec, getContext, getSession, getSpec, saveSpec, watchSession } from "../api";
 import { appLink, inDesktop } from "../desktop";
 import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
 import { DetailsTab, doBuild, doMove, StateControls } from "./SessionDetails";
 import { messageOff, PrivacyBadge, SessionSharing } from "./SessionSharing";
 import { TimelineTab } from "./Timeline";
-import { Topbar } from "./Topbar";
 
 const REASON_LABEL = { draft: "Draft", redirect: "Redirect", update: "Update" } as const;
 const when = (t: string) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -137,7 +136,7 @@ export function SpecEditor({ spec, started, onSave, onCancel }: { spec: Spec; st
   );
 }
 
-export type SessionTab = "timeline" | "spec" | "context" | "design" | "details";
+export type SessionTab = "timeline" | "spec" | "context" | "design" | "details" | "chat";
 
 // context.md as the session keeps it, refreshed whenever the session records something.
 export function ContextView({ markdown, entries }: { markdown: string; entries: number }) {
@@ -166,23 +165,22 @@ function ContextTab({ id }: { id: string }) {
   return c ? <ContextView markdown={c.markdown} entries={c.entries.length} /> : <Spinner />;
 }
 
-export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: string; tab?: SessionTab }) {
+// D-21: there is no session page. A session opens in a sheet over its board, like Spill's details
+// viewer: id, state and stage on top, the title, who wrote it and who works on it, its controls,
+// then tabs. Open questions are answered at the top of the sheet, as on the card. Escape closes it,
+// the arrow keys step through the board's cards.
+export function SessionSheet({ me, id, tab = "timeline", label, card, board, onClose, onStep }: {
+  me?: Me | null; id: string; tab?: SessionTab; label?: string; card?: BoardSession; board?: BoardSummary;
+  onClose: () => void; onStep?: (dir: 1 | -1) => void;
+}) {
   const [session, setSession] = useState<SessionSummary | null>(null);
-  const [data, setData] = useState<{ spec: Spec; versions: SpecVersion[] } | null>(null);
-  const [old, setOld] = useState<Spec | null>(null);
-  const [compare, setCompare] = useState<[number, number] | null>(null);
-  const [diff, setDiff] = useState<SpecDiff | null>(null);
-  const [edit, setEdit] = useState(false);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
-  const load = () => getSpec(id).then(setData, (e) => setError(e.message));
   const refresh = () => (setError(""), getSession(id).then(setSession, () => {}));
   const chat = useChat(id, me?.id);
   useEffect(() => {
     getSession(id).then(setSession, (e) => setError(e.message));
-    load();
     const rt = realtime((e) => {
-      if (e.type === "session.spec") load();
       if (e.type === "session.state" || e.type === "session.privacy" || e.type === "session.updated") getSession(id).then(setSession, () => {});
       if (e.type === "session.watchers") setSession((s) => (s ? { ...s, watchers: e.data.watchers, watching: e.data.watchers.some((w: Watcher) => w.id === me?.id) } : s));
     });
@@ -190,57 +188,124 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
     return () => rt.close();
   }, [id]);
   useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest("input, textarea, select, [contenteditable=true], .ProseMirror") || document.querySelector(".modal-scrim"))) return;
+      if (e.key === "Escape") { e.preventDefault(); onClose(); }
+      else if (onStep && (e.key === "ArrowDown" || e.key === "ArrowUp") && !e.metaKey && !e.altKey) { e.preventDefault(); onStep(e.key === "ArrowDown" ? 1 : -1); }
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [onClose, onStep]);
+  const go = (t: SessionTab) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`);
+  const questions = card?.questions ?? [];
+  return (
+    <aside className="session-sheet" role="dialog" aria-label={session?.title ?? card?.title ?? "Session"} data-session={id} data-tab={tab}>
+      <header className="sheet-head">
+        <div className="sheet-meta">
+          {label && <span className="id">{label}</span>}
+          {session && (session.state === "pending" ? <span className="stage-pill" data-stage={session.stage ?? "drafting"}>{STAGE_NAME[session.stage ?? "drafting"]}</span> : <Pill state={session.state} />)}
+          {session?.kind === "design" && <Pill state="design">Design</Pill>}
+          {session?.privacy && <PrivacyBadge privacy={session.privacy} from={session.privacy_from ?? "system"} />}
+          <span className="sp" />
+          {onStep && <span className="kb"><button type="button" aria-label="Previous session" title="Previous (Up)" onClick={() => onStep(-1)}>&uarr;</button><button type="button" aria-label="Next session" title="Next (Down)" onClick={() => onStep(1)}>&darr;</button></span>}
+          {!inDesktop() && <a className="bw-btn ghost sm" href={appLink("session", id)}>Desktop app</a>}
+          <IconButton label="Close" className="sheet-x" onClick={onClose}>&times;</IconButton>
+        </div>
+        <h2>{session?.title ?? card?.title ?? ""}</h2>
+        {session && (
+          <div className="prov">
+            <span className="author"><Avatar name={session.author_name ?? session.author} src={session.author_avatar} size={18} />{session.author_name ?? session.author}</span>
+            {(session.agents ?? []).map((a) => (
+              <span key={a.id} className="author running-agent" data-agent={a.id} data-online={a.online} title={`An agent acting for @${a.author}${a.online ? ", connected now" : ""}`}><Avatar name={a.name} size={18} agent />{a.name}</span>
+            ))}
+            <span className="sp" />
+            <WatchersStack watchers={session.watchers ?? []} />
+          </div>
+        )}
+        {session && (
+          <div className="sheet-actions">
+            <StateControls session={session} me={me}
+              onMove={(to) => doMove(id, to).then(refresh, (e) => setError(e.message))}
+              onBuild={() => doBuild(id).then(setSession, (e) => setError(e.message))} />
+            <span className="sp" />
+            {session.can_watch && <Button size="sm" variant={session.watching ? "ghost" : undefined} aria-pressed={!!session.watching} onClick={() => {
+              const on = !session.watching;
+              setSession((s) => (s ? { ...s, watching: on } : s));
+              watchSession(id, on).then((r) => setSession((s) => (s ? { ...s, watching: r.watching, watchers: r.watchers } : s)), (e) => setError(e.message));
+            }}>{session.watching ? "Unwatch" : "Watch"}</Button>}
+            <Button size="sm" onClick={() => openViewer(session.id, undefined, `Artifacts: ${session.title}`)}>Artifacts</Button>
+            {session.access === "write" && <Button size="sm" onClick={() => setSharing(true)}>{session.can_manage ? "Share" : "Privacy"}</Button>}
+          </div>
+        )}
+        <Tabs<SessionTab> value={tab} onChange={go} tabs={[{ id: "timeline", label: "Timeline" }, { id: "details", label: "Details" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }, { id: "design", label: "Design" }, { id: "chat", label: chat.chat?.unread ? `Chat (${chat.chat.unread})` : "Chat" }]} />
+      </header>
+      <div className="sheet-body">
+        {error && <p className="bw-field-err">{error}</p>}
+        {card && board && questions.length > 0 && (
+          <div className="sheet-questions">
+            {questions.map((q) => <CardQuestion key={q.id} q={q} forYou={isFor(q.target, card, me?.id, board)} canAnswer={!!me && (board.role !== "watcher" || !q.decision)} />)}
+          </div>
+        )}
+        {!session ? (error ? <Empty title="This session is not available">{error}</Empty> : <Spinner />)
+          : tab === "design" ? <DesignTab session={session} />
+          : tab === "details" ? <DetailsTab session={session} onChanged={refresh} />
+          : tab === "context" ? <ContextTab id={id} />
+          : tab === "spec" ? <SpecTab id={id} session={session} />
+          : tab === "chat" ? (chat.chat ? <ChatPanel chat={chat.chat} onSend={chat.send} onClose={() => go("timeline")} /> : <ChatLoading />)
+          : <TimelineTab id={id} access={session.access} off={messageOff(session)} />}
+      </div>
+      {sharing && session && <SessionSharing session={session} onClose={() => (setSharing(false), refresh())} />}
+    </aside>
+  );
+}
+
+const STAGE_NAME = { drafting: "Drafting", review: "In review", ready: "Ready" } as const;
+
+// spec.md (S-13): the current text, its versions, editing, and a diff between two versions.
+function SpecTab({ id, session }: { id: string; session: SessionSummary }) {
+  const [data, setData] = useState<{ spec: Spec; versions: SpecVersion[] } | null>(null);
+  const [old, setOld] = useState<Spec | null>(null);
+  const [compare, setCompare] = useState<[number, number] | null>(null);
+  const [diff, setDiff] = useState<SpecDiff | null>(null);
+  const [edit, setEdit] = useState(false);
+  const [error, setError] = useState("");
+  const load = () => getSpec(id).then(setData, (e) => setError(e.message));
+  useEffect(() => {
+    load();
+    const rt = realtime((e) => { if (e.type === "session.spec") load(); });
+    rt.join(`session:${id}`);
+    return () => rt.close();
+  }, [id]);
+  useEffect(() => {
     if (!compare) return setDiff(null);
     compareSpec(id, compare[0], compare[1]).then(setDiff, (e) => setError(e.message));
   }, [id, compare?.[0], compare?.[1]]);
-  const top = <Topbar me={me}>{!inDesktop() && <a className="bw-btn ghost sm" href={appLink("session", id)}>Open in the desktop app</a>}</Topbar>;
-  if (error && !session) return <div className="app">{top}<main className="board-body"><Empty title="This session is not available">{error}</Empty></main></div>;
-  if (!session || !data) return <div className="app">{top}<div className="app-loading"><Spinner size={16} /></div></div>;
+  if (!data) return error ? <Empty title="Could not load spec.md">{error}</Empty> : <Spinner />;
   const shown = old ?? data.spec;
   return (
-    <div className="app" data-route={`session/${id}`}>
-      {top}
-      <SessionHead session={session} onShare={() => setSharing(true)}
-        chat={<ChatToggle unread={chat.chat?.unread ?? 0} latest={chat.latest} open={chat.open} onClick={() => chat.setOpen(!chat.open)} />}
-        controls={<StateControls session={session} me={me}
-          onMove={(to) => doMove(id, to).then(refresh, (e) => setError(e.message))}
-          onBuild={() => doBuild(id).then(setSession, (e) => setError(e.message))} />}
-        onWatch={(on) => {
-        setSession((s) => (s ? { ...s, watching: on } : s));
-        watchSession(id, on).then((r) => setSession((s) => (s ? { ...s, watching: r.watching, watchers: r.watchers } : s)), (e) => setError(e.message));
-      }}>
-        <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }, { id: "design", label: "Design" }, { id: "details", label: "Details" }]} />
-      </SessionHead>
-      <div className={chat.open ? "session-body with-chat" : "session-body"}>
-      <main className="board-body">
-        {error && session && <p className="bw-field-err">{error}</p>}
-        {tab === "design" ? <DesignTab session={session} /> : tab === "details" ? <DetailsTab session={session} onChanged={refresh} /> : tab === "timeline" ? <TimelineTab id={id} access={session.access} off={messageOff(session)} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
-          <section className="brief-main">
-            <div className="brief-bar">
-              <span className="bw-mono">spec.md</span>
-              <Pill state="queued">v{shown.version}</Pill>
-              {old && <span className="note">An earlier version</span>}
-              <span className="sp" />
-              {session.access === "write" && !edit && !compare && <Button size="sm" onClick={() => (setOld(null), setEdit(true))}>Edit spec</Button>}
-              {compare && <Button size="sm" variant="ghost" onClick={() => setCompare(null)}>Close comparison</Button>}
-            </div>
-            {edit ? (
-              <SpecEditor spec={data.spec} started={!!session.started_at} onCancel={() => setEdit(false)} onSave={async (md, reason, note) => {
-                setError("");
-                const r = await saveSpec(id, md, { reason, note });
-                setData({ spec: r.spec, versions: r.versions });
-                setEdit(false);
-              }} />
-            ) : compare ? (diff ? <DiffView diff={diff} /> : <Spinner />) : <Markdown source={shown.markdown} />}
-            {error && <p className="bw-field-err">{error}</p>}
-          </section>
-          <SpecVersions versions={data.versions} viewing={shown.version} compare={compare} onCompare={(c) => (setEdit(false), setCompare(c))}
-            onView={(v) => (v === data.spec.version ? setOld(null) : getSpec(id, v).then((d) => setOld(d.spec)), setEdit(false))} />
-        </div>}
-      </main>
-      {chat.open && (chat.chat ? <ChatPanel chat={chat.chat} onSend={chat.send} onClose={() => chat.setOpen(false)} /> : <ChatLoading />)}
-      </div>
-      {sharing && <SessionSharing session={session} onClose={() => (setSharing(false), getSession(id).then(setSession, () => {}))} />}
+    <div className="brief-page spec-tab">
+      <section className="brief-main">
+        <div className="brief-bar">
+          <span className="bw-mono">spec.md</span>
+          <Pill state="queued">v{shown.version}</Pill>
+          {old && <span className="note">An earlier version</span>}
+          <span className="sp" />
+          {session.access === "write" && !edit && !compare && <Button size="sm" onClick={() => (setOld(null), setEdit(true))}>Edit spec</Button>}
+          {compare && <Button size="sm" variant="ghost" onClick={() => setCompare(null)}>Close comparison</Button>}
+        </div>
+        {edit ? (
+          <SpecEditor spec={data.spec} started={!!session.started_at} onCancel={() => setEdit(false)} onSave={async (md, reason, note) => {
+            setError("");
+            const r = await saveSpec(id, md, { reason, note });
+            setData({ spec: r.spec, versions: r.versions });
+            setEdit(false);
+          }} />
+        ) : compare ? (diff ? <DiffView diff={diff} /> : <Spinner />) : <Markdown source={shown.markdown} />}
+        {error && <p className="bw-field-err">{error}</p>}
+      </section>
+      <SpecVersions versions={data.versions} viewing={shown.version} compare={compare} onCompare={(c) => (setEdit(false), setCompare(c))}
+        onView={(v) => (v === data.spec.version ? setOld(null) : getSpec(id, v).then((d) => setOld(d.spec)), setEdit(false))} />
     </div>
   );
 }

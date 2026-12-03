@@ -5,7 +5,7 @@ import { briefOf } from "../briefs";
 import { config } from "../config";
 import { sql } from "../db";
 import { applyDraft, checkDraft, complete, type Draft, type DraftQuestion, sectionsOf, setDraftState, type StageResult, stageTo } from "../drafting";
-import { ask, questionsOf, TARGETS } from "../questions";
+import { ask, cleanShape, questionsOf, type Shape, TARGETS } from "../questions";
 import * as stages from "../stages";
 import { issueAgentToken } from "../tokens";
 import { addEntry, timelineOf } from "../timeline";
@@ -87,7 +87,7 @@ work with sees you as listening.
 
 - Every session carries \`acceptance\` (its acceptance checks), \`steps\` (the full checklist to finish it) and \`requirements\`: \`[{kind: "tool" | "permission", name, available, note?}]\` for every tool, access and permission its build needs.
 - You own no session. Ask for \`stage: "review"\` (it waits on people: open questions, or the board requires approval) or \`"ready"\` (complete, nothing open, everything available, auto boards only). Boardwork refuses either until acceptance and steps are there; the answer's \`stages\` say why.
-- Anything unavailable, and anything the brief leaves open, is a question on the session. A session with an open question stays in review until it is answered; people may take days, and their messages and answers come back to you.
+- Anything unavailable, and anything the brief leaves open, is a question on the session. When the answer is one of a few options, ask it as \`{text, kind: "choice", options: [...], suggested: <index>}\` (or \`"multi"\` when several can apply), 2 to 10 options; people answer it on the session card with a click. Plain text questions are for open answers. A session with an open question stays in review until it is answered; people may take days, and their messages and answers come back to you.
 - A person clicks Build to own a session, and their agent builds it. On auto boards, agents claim ready sessions, a few at a time (the board's limit).
 `;
 }
@@ -159,6 +159,8 @@ function badFields(u: Partial<Update>, title: string): string | null {
   for (const q of u.questions ?? []) {
     if (String(q?.text ?? "").trim().length < 3) return `a question on "${title}" has no text`;
     if (q.target && !TARGETS.includes(q.target)) return `question target must be one of ${TARGETS.join(", ")}`;
+    const sh = cleanShape(q);
+    if (typeof sh === "string") return `"${title}": ${sh}`;
   }
   return null;
 }
@@ -198,7 +200,7 @@ export async function draft(req: Request, boardId: string, p: Principal) {
     const note = String(u.note ?? "").trim().slice(0, 2000);
     await addEntry(u.id, { kind: "report", body: `Brief version ${d.version} changed this session.${note ? ` ${note}` : ""}`, data: { brief_version: d.version }, authorId: p.userId, byAgent: true, actor });
     await complete(u.id, u, p.userId, actor);
-    for (const q of u.questions ?? []) await ask(u.id, { text: String(q.text).trim().slice(0, 4000), target: q.target ?? "author", decision: q.decision !== false, userId: p.userId, actor });
+    for (const q of u.questions ?? []) await ask(u.id, { text: String(q.text).trim().slice(0, 4000), target: q.target ?? "author", decision: q.decision !== false, userId: p.userId, actor, shape: cleanShape(q) as Shape });
     const [t] = await sql`select title from sessions where id = ${u.id}`;
     staged.push({ id: u.id, title: t.title, ...(await stageTo(u.id, u.stage, actor)) });
   }

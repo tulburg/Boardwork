@@ -20,7 +20,8 @@ const sessions = [
     watchers: [{ id: "u2", login: "ada", name: "Ada", avatar_url: null }] }),
   s("s3", { state: "queued", depends_on: ["s2"], parent_id: "s2" }),
   s("s4", { state: "pending", stage: "review", section_id: "sec2", owner_id: null, owner: null, owner_name: null, acceptance: ["Cart total shows"], steps: [{ text: "Table", done: false }], requirements: [{ kind: "tool", name: "Postgres", available: true }] }),
-  s("s5", { state: "blocked", owner_id: "u2", owner: "ada", owner_name: "Ada", author_id: "u2", open_questions: 1, question: { text: "How long should a token live?", target: "supervisor" } }),
+  s("s5", { state: "blocked", owner_id: "u2", owner: "ada", owner_name: "Ada", author_id: "u2", open_questions: 1, question: { text: "How long should a token live?", target: "supervisor" },
+    questions: [{ id: "q5", text: "How long should a token live?", target: "supervisor", decision: true, kind: "text", options: [], suggested: null }] }),
   s("s6", { state: "pending", stage: "drafting", owner_id: null, owner: null, owner_name: null }),
 ];
 const ctx = { board: board(), meId: "me", ids: shortIds(sessions), byId: new Map(sessions.map((x) => [x.id, x])), sections, showSection: true, now: NOW };

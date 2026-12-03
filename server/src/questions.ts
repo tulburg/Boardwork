@@ -15,9 +15,29 @@ import { watchersOf } from "./watchers";
 export const TARGETS = ["author", "supervisor", "watchers"] as const;
 export type Target = (typeof TARGETS)[number];
 
-export type Question = { id: string; session_id: string; entry_id: string; target: Target; decision: boolean; text: string; answer: string | null; answered_by: string | null; answered_at: string | null; created_at: string };
+// D-21: open text, one choice, or several choices, answered on the session card.
+export const KINDS = ["text", "choice", "multi"] as const;
+export type Kind = (typeof KINDS)[number];
+export type Shape = { kind: Kind; options: string[]; suggested: number | null };
+
+// Checks what an asker sent: a kind, its options, and the suggested option. Returns an error or the shape.
+export function cleanShape(q: { kind?: unknown; options?: unknown; suggested?: unknown }): Shape | string {
+  const kind = (q.kind ?? (Array.isArray(q.options) && q.options.length ? "choice" : "text")) as Kind;
+  if (!KINDS.includes(kind)) return `question kind must be one of ${KINDS.join(", ")}`;
+  if (kind === "text") return { kind, options: [], suggested: null };
+  if (!Array.isArray(q.options)) return "a choice question needs options";
+  const options = q.options.map((o) => String(o ?? "").replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean);
+  if (options.length < 2 || options.length > 10) return "a choice question needs 2 to 10 options";
+  if (new Set(options).size !== options.length) return "a choice question's options must differ";
+  const suggested = q.suggested == null ? null : Number(q.suggested);
+  if (suggested !== null && !(Number.isInteger(suggested) && suggested >= 0 && suggested < options.length)) return "suggested must be the index of one of the options";
+  return { kind, options, suggested };
+}
+
+export type Question = { id: string; session_id: string; entry_id: string; target: Target; decision: boolean; text: string; kind: Kind; options: string[]; suggested: number | null; choices: number[] | null; answer: string | null; answered_by: string | null; answered_at: string | null; created_at: string };
 const shape = (q: any): Question => ({
   id: q.id, session_id: q.session_id, entry_id: String(q.entry_id), target: q.target, decision: q.decision, text: q.text,
+  kind: q.kind ?? "text", options: q.options ?? [], suggested: q.suggested ?? null, choices: q.choices ?? null,
   answer: q.answer, answered_by: q.answered_login ?? null, answered_at: q.answered_at, created_at: q.created_at,
 });
 
@@ -28,7 +48,8 @@ export async function questionsOf(sessionId: string): Promise<Question[]> {
 }
 
 // A design question (S-26) links to the canvas and, for an approval, to the version asked about.
-export async function ask(sessionId: string, a: { text: string; target: Target; decision: boolean; userId: string; actor: string; design?: { version?: string | null } | null }) {
+export async function ask(sessionId: string, a: { text: string; target: Target; decision: boolean; userId: string; actor: string; design?: { version?: string | null } | null; shape?: Shape }) {
+  const sh = a.shape ?? { kind: "text" as Kind, options: [], suggested: null };
   const id = `q_${randomBytes(9).toString("base64url")}`;
   const [s] = await sql`select state from sessions where id = ${sessionId}`;
   // While already blocked, keep the state from before the first open question.
@@ -36,10 +57,11 @@ export async function ask(sessionId: string, a: { text: string; target: Target; 
   const previous: State = open?.previous_state ?? (s.state === "blocked" ? "active" : s.state);
   const entry = await addEntry(sessionId, {
     kind: "question", body: a.text, authorId: a.userId, byAgent: true, actor: a.actor,
-    data: { question_id: id, target: a.target, decision: a.decision, answer: null, answered_by: null, ...(a.design ? { design: { url: `/session/${sessionId}/design`, version: a.design.version ?? null } } : {}) },
+    data: { question_id: id, target: a.target, decision: a.decision, kind: sh.kind, options: sh.options, suggested: sh.suggested, answer: null, answered_by: null, ...(a.design ? { design: { url: `/session/${sessionId}/design`, version: a.design.version ?? null } } : {}) },
   });
-  await sql`insert into session_questions (id, session_id, entry_id, target, decision, text, asked_by, previous_state, design, design_version)
-            values (${id}, ${sessionId}, ${entry.id}::bigint, ${a.target}, ${a.decision}, ${a.text}, ${a.userId}, ${previous}, ${!!a.design}, ${a.design?.version ?? null})`;
+  await sql`insert into session_questions (id, session_id, entry_id, target, decision, text, asked_by, previous_state, design, design_version, kind, options, suggested)
+            values (${id}, ${sessionId}, ${entry.id}::bigint, ${a.target}, ${a.decision}, ${a.text}, ${a.userId}, ${previous}, ${!!a.design}, ${a.design?.version ?? null},
+              ${sh.kind}, (${{ v: sh.options }}::jsonb)->'v', ${sh.suggested})`;
   // S-31: a question on a drafted session puts it in review; it stays pending.
   if (s.state === "pending") await (await import("./stages")).toReview(sessionId, a.actor);
   else if (s.state !== "blocked") await setState(sessionId, "blocked", a.actor);
@@ -58,9 +80,10 @@ export async function questionById(id: string) {
   return q ?? null;
 }
 
-export async function answer(q: any, text: string, user: { id: string; login: string }) {
+export async function answer(q: any, text: string, user: { id: string; login: string }, choices: number[] | null = null) {
   const done = await sql.begin(async (tx) => {
-    const [u] = await tx`update session_questions set answer = ${text}, answered_by = ${user.id}, answered_at = now()
+    const [u] = await tx`update session_questions set answer = ${text}, answered_by = ${user.id}, answered_at = now(),
+                           choices = case when ${choices === null} then null else (${{ v: choices ?? [] }}::jsonb)->'v' end
                          where id = ${q.id} and answer is null returning id`;
     if (!u) return null;
     const [left] = await tx`select count(*)::int as n from session_questions where session_id = ${q.session_id} and answer is null`;
@@ -69,7 +92,7 @@ export async function answer(q: any, text: string, user: { id: string; login: st
   if (!done) return null;
   // A design approval answered without approving leaves that version a draft.
   if (q.design_version) await sql`update design_versions set state = 'draft' where id = ${q.design_version} and state = 'pending'`;
-  await updateEntryData(q.session_id, String(q.entry_id), { answer: text, answered_by: user.login }, user.id);
+  await updateEntryData(q.session_id, String(q.entry_id), { answer: text, answered_by: user.login, choices }, user.id);
   if (q.decision) await record(q.session_id, "decision", `${one(q.text)} Answer: ${one(text)} (@${user.login})`, "", user.id);
   else await record(q.session_id, "state", `Unblocked by @${user.login}: ${one(text)}`, "", user.id);
   let state: string = "blocked";

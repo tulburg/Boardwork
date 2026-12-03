@@ -84,7 +84,7 @@ const asPersonal = (path, opts = {}) => (needPersonal(), call(path, { ...opts, a
 const DRAFT_RULES = `How to draft (Boardwork checks this):
 - Every session carries acceptance (a list of checks), steps (the full checklist to finish it) and requirements ([{kind: tool|permission, name, available: true|false, note?}]): every tool, access and permission the build needs.
 - You own no session. Ask for a stage with stage: review (it waits on people: open questions, or the board requires approval) or ready (complete, nothing open, everything available; only on auto boards). Boardwork refuses either until acceptance and steps are there, and the draft result says why.
-- Anything unavailable, and anything the brief leaves open, goes in questions: [{text}]. A session with an open question stays in review. Questions and chat can go on for days; inbox brings you people's messages and answers (conversations), and reply_on_session answers them and moves the stage.
+- Anything unavailable, and anything the brief leaves open, goes in questions: [{text, kind?, options?, suggested?}]. When the answer is one of a few options use kind: "choice" (or "multi" when several can apply) with 2 to 10 options and the index of the one you suggest; people answer on the session card with a click. Use plain text only for open answers. A session with an open question stays in review. Questions and chat can go on for days; inbox brings you people's messages and answers (conversations), and reply_on_session answers them and moves the stage.
 - A person clicks Build to own a session; then it shows in inbox under builds for their agent, which calls start_session. On auto boards, claim_session takes a ready session (claimable), within the board's limit.`;
 
 const TOOLS = [
@@ -132,7 +132,7 @@ const TOOLS = [
   },
   {
     name: "submit_draft",
-    description: "Create the board's sections and sessions from the brief, and revise existing sessions a brief change affects. version is the brief version you worked from. Sessions: {key?, title, description, spec?, kind?: design|code, section?, parent?, depends_on?, acceptance: [check], steps: [step], requirements: [{kind: tool|permission, name, available, note?}], questions?: [{text}], stage?: review|ready}. Updates: {id, title?, description?, spec?, acceptance?, steps?, requirements?, questions?, stage?, note}. Set done: false to send more later. The result's stages say where each session landed and why a stage was refused.\n\n" + DRAFT_RULES,
+    description: "Create the board's sections and sessions from the brief, and revise existing sessions a brief change affects. version is the brief version you worked from. Sessions: {key?, title, description, spec?, kind?: design|code, section?, parent?, depends_on?, acceptance: [check], steps: [step], requirements: [{kind: tool|permission, name, available, note?}], questions?: [{text, kind?: text|choice|multi, options?, suggested?}], stage?: review|ready}. Updates: {id, title?, description?, spec?, acceptance?, steps?, requirements?, questions?, stage?, note}. Set done: false to send more later. The result's stages say where each session landed and why a stage was refused.\n\n" + DRAFT_RULES,
     inputSchema: {
       type: "object",
       properties: {
@@ -284,11 +284,11 @@ const TOOLS = [
   },
   {
     name: "ask",
-    description: "Ask the session's author a question. The session is blocked until it is answered; check the timeline for the answer.",
-    inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
-    async run({ text }) {
+    description: "Ask the session's author a question. The session is blocked until it is answered; check the timeline for the answer. Give options (2 to 10) with kind choice (one) or multi (several), and the index of the option you suggest, when the answer is one of a few; people answer on the board card with a click.",
+    inputSchema: { type: "object", properties: { text: { type: "string" }, kind: { type: "string", enum: ["text", "choice", "multi"] }, options: { type: "array", items: { type: "string" } }, suggested: { type: "integer" } }, required: ["text"] },
+    async run({ text, kind, options, suggested }) {
       need();
-      const r = await call(`/api/sessions/${sid()}/questions`, { method: "POST", body: { text } });
+      const r = await call(`/api/sessions/${sid()}/questions`, { method: "POST", body: { text, ...(kind ? { kind } : {}), ...(options ? { options } : {}), ...(suggested != null ? { suggested } : {}) } });
       return `Asked question ${r.question?.id ?? ""}. The session is blocked until it is answered.`;
     },
   },

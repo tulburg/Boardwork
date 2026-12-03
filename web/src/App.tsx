@@ -12,10 +12,10 @@ import { ConnectAgentPage } from "./pages/ConnectAgent";
 import { realtime } from "./realtime";
 import { navigate, onNavigate } from "./nav";
 import { Dashboard } from "./pages/Dashboard";
-import { BoardPage, type BoardTab } from "./pages/BoardPages";
+import { BoardPage, type BoardTab, SessionRoute, sessionBoards } from "./pages/BoardPages";
 import { NewBoard } from "./pages/NewBoard";
 import { JoinPage } from "./pages/Sharing";
-import { SessionPage, type SessionTab } from "./pages/Session";
+import type { SessionTab } from "./pages/Session";
 import { SharePage } from "./pages/SessionSharing";
 import { SignIn } from "./pages/SignIn";
 import { Reference } from "./Reference";
@@ -76,8 +76,13 @@ export function App({ path: fixed }: { path?: string }) {
   if (share) return <SharePage me={me} token={share[1]!} />;
   const art = /^\/artifacts\/([\w-]+)(?:\/([\w-]+))?\/?$/.exec(path);
   if (art) return <ArtifactsPage id={art[1]!} artifact={art[2]} />;
-  const sp = /^\/session\/([\w-]+)(?:\/(spec|context|design|details))?\/?$/.exec(path);
-  if (sp) return <SessionPage me={me} id={sp[1]!} tab={(sp[2] as SessionTab | undefined) ?? "timeline"} />;
+  // D-21: a session opens in a sheet over its board; there is no session page.
+  const sp = /^\/session\/([\w-]+)(?:\/(spec|context|design|details|chat))?\/?$/.exec(path);
+  if (sp) {
+    const sheet = { id: sp[1]!, tab: (sp[2] as SessionTab | undefined) ?? "timeline" };
+    const known = sessionBoards.get(sheet.id);
+    return known ? <BoardPage me={me} id={known} tab="board" sheet={sheet} /> : <SessionRoute me={me} id={sheet.id} tab={sheet.tab} />;
+  }
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;
   const ar = /^\/agent-requests\/([\w-]+)\/?$/.exec(path);
   if (ar) return <AgentRequestPage me={me} id={ar[1]!} />;

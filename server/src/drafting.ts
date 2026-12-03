@@ -7,12 +7,12 @@ import { randomBytes } from "node:crypto";
 import { sql } from "./db";
 import { emit } from "./events";
 import { createSession } from "./lifecycle";
-import { ask, TARGETS, type Target } from "./questions";
+import { ask, cleanShape, type Shape, TARGETS, type Target } from "./questions";
 import { editSpec } from "./specs";
 import { cleanAcceptance, cleanRequirements, cleanSteps, setStage, STAGES, type Stage } from "./stages";
 import { addEntry } from "./timeline";
 
-export type DraftQuestion = { text: string; target?: Target; decision?: boolean };
+export type DraftQuestion = { text: string; target?: Target; decision?: boolean; kind?: "text" | "choice" | "multi"; options?: string[]; suggested?: number };
 export type DraftSession = {
   key?: string; title: string; description?: string; spec?: string; kind?: "design" | "code";
   section?: string | null; parent?: string | null; depends_on?: string[]; questions?: DraftQuestion[];
@@ -74,6 +74,8 @@ export async function checkDraft(boardId: string, d: Draft): Promise<string | nu
     for (const q of s.questions ?? []) {
       if (clean(q?.text, 4000).length < 3) return `a question on "${s.title}" has no text`;
       if (q.target && !TARGETS.includes(q.target)) return `question target must be one of ${TARGETS.join(", ")}`;
+      const sh = cleanShape(q);
+      if (typeof sh === "string") return `"${s.title}": ${sh}`;
     }
   }
   const existingSections = new Set((await sectionsOf(boardId)).map((r: any) => r.id));
@@ -127,7 +129,7 @@ export async function applyDraft(boardId: string, userId: string, d: Draft, acto
   const stages: StageResult[] = [];
   for (const [s, id] of made) {
     await complete(id, s, userId, actor);
-    for (const q of s.questions ?? []) await ask(id, { text: clean(q.text, 4000), target: q.target ?? "author", decision: q.decision !== false, userId, actor });
+    for (const q of s.questions ?? []) await ask(id, { text: clean(q.text, 4000), target: q.target ?? "author", decision: q.decision !== false, userId, actor, shape: cleanShape(q) as Shape });
     stages.push({ id, key: s.key, title: clean(s.title, 200), ...(await stageTo(id, s.stage, actor)) });
   }
   if (made.length) await emit(`board:${boardId}`, "session.updated", actor, { drafted: made.map(([, id]) => id) });

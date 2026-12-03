@@ -1,9 +1,9 @@
 // The board (S-15, Board 5): a floating header and rows of full session cards. Rows are session
 // stages and states (S-31, D-19): Needs you, Drafting, Review, Ready, Running, Queued, Done. Each row
 // scrolls sideways, yours first. Brief and Settings open as modals from the board name (D-18).
-import { Avatar, AvatarStack, Button, Kbd, Pill, SectionTag, Segmented } from "@boardwork/ui";
+import { Avatar, AvatarStack, Button, Kbd, Option, Pill, SectionTag, Segmented } from "@boardwork/ui";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { BoardSession, BoardSummary, Me, Section } from "../api";
+import { answerQuestion, type BoardSession, type BoardSummary, type Me, type OpenQuestion, type Section } from "../api";
 import { linkClick, navigate } from "../nav";
 import { buildBlocker } from "./SessionDetails";
 import { AgentAvatar } from "./Topbar";
@@ -30,10 +30,72 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
 // supervisor, or a watcher.
 export function needsYou(s: BoardSession, meId: string | undefined, board: BoardSummary): boolean {
   if (!meId || !(s.state === "blocked" || (s.state === "pending" && s.open_questions > 0))) return false;
-  const t = s.question?.target ?? "author";
+  const targets = s.questions?.length ? s.questions.map((q) => q.target) : [s.question?.target ?? "author"];
+  return targets.some((t) => isFor(t, s, meId, board));
+}
+
+export function isFor(t: OpenQuestion["target"], s: BoardSession, meId: string | undefined, board: BoardSummary) {
+  if (!meId) return false;
   if (t === "author") return s.author_id === meId;
   if (t === "supervisor") return board.role === "owner";
   return (s.watchers ?? []).some((w) => w.id === meId);
+}
+
+const LETTERS = "ABCDEFGHIJ";
+const TARGET_NAME = { author: "author", supervisor: "board's owner", watchers: "watchers" } as const;
+
+// D-21: a question is answered on the card. One option, several options, or text, each with an
+// optional note for choice questions. The board reloads when the answer lands.
+export function CardQuestion({ q, forYou, canAnswer, count }: { q: OpenQuestion; forYou: boolean; canAnswer: boolean; count?: number }) {
+  return (
+    <div className="card-question" data-for-you={forYou} data-question={q.id}>
+      <div className="qh">
+        <b>{forYou ? "Question for you" : `Question for the ${TARGET_NAME[q.target]}`}</b>
+        {count ? <span>{`${count} open`}</span> : q.kind === "multi" ? <span>Pick any</span> : null}
+      </div>
+      <p>{q.text}</p>
+      <AnswerPicker q={q} canAnswer={canAnswer} />
+    </div>
+  );
+}
+
+// The options of a choice question, and the note or text box, wherever a question is answered.
+export function AnswerPicker({ q, canAnswer }: { q: Pick<OpenQuestion, "id" | "text" | "kind" | "options" | "suggested">; canAnswer: boolean }) {
+  const [picked, setPicked] = useState<number[]>([]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const choice = (q.kind === "choice" || q.kind === "multi") && q.options.length > 0;
+  const pick = (i: number) => setPicked((p) => q.kind === "multi" ? (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]) : [i]);
+  const ready = choice ? picked.length > 0 : note.trim().length > 0;
+  async function send() {
+    setBusy(true); setError("");
+    try { await answerQuestion(q.id, note.trim(), choice ? picked : undefined); }
+    catch (e) { setError((e as Error).message); setBusy(false); }
+  }
+  return (
+    <>
+      {choice && (
+        <div className="opts" role={q.kind === "multi" ? "group" : "radiogroup"} aria-label={q.text}>
+          {q.options.map((o, i) => (
+            <Option key={i} letter={LETTERS[i]!} multi={q.kind === "multi"} selected={picked.includes(i)} disabled={!canAnswer || busy} aria-pressed={picked.includes(i)} onClick={() => pick(i)}>
+              {o}{q.suggested === i && <span className="sugg">Suggested</span>}
+            </Option>
+          ))}
+        </div>
+      )}
+      {canAnswer && (
+        <form className="qa" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) send(); }}>
+          {choice
+            ? <input className="bw-input" value={note} maxLength={4000} placeholder="Add a note (optional)" aria-label="Note" onChange={(e) => setNote(e.target.value)} />
+            : <textarea className="bw-input" value={note} maxLength={4000} rows={2} placeholder="Your answer" aria-label="Your answer" onChange={(e) => setNote(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready && !busy) { e.preventDefault(); send(); } }} />}
+          <Button size="sm" variant="primary" type="submit" disabled={!ready || busy}>{busy ? "Sending" : "Answer"}</Button>
+        </form>
+      )}
+      {error && <span className="bw-field-err">{error}</span>}
+    </>
+  );
 }
 
 export type Row = { key: string; title: string; note?: string; color?: number; section?: Section; mine: BoardSession[]; others: BoardSession[] };
@@ -73,7 +135,7 @@ function ordered(list: BoardSession[]): BoardSession[] {
 
 type CardCtx = {
   board: BoardSummary; meId?: string; ids: Map<string, string>; byId: Map<string, BoardSession>; sections: Section[]; showSection: boolean;
-  onBuild?: (id: string) => void; onReactivate?: (id: string) => void; now?: number;
+  onBuild?: (id: string) => void; onReactivate?: (id: string) => void; now?: number; openId?: string;
 };
 
 const STAGE_LABEL: Record<string, string> = { drafting: "Drafting", review: "In review", ready: "Ready" };
@@ -114,7 +176,7 @@ export function SessionCard({ s, ctx }: { s: BoardSession; ctx: CardCtx }) {
   const pendingWaits = waitsOn.filter((w) => w.state !== "completed");
   const blocker = s.state === "pending" ? buildBlocker(s) : null;
   return (
-    <article className={`bw-card board-card ${s.state}`} data-state={s.state} data-session={s.id} style={{ "--agent": "var(--agent-claude)" } as CSSProperties}>
+    <article className={`bw-card board-card ${s.state}`} data-state={s.state} data-session={s.id} data-open={ctx.openId === s.id || undefined} style={{ "--agent": "var(--agent-claude)" } as CSSProperties}>
       <div className="bw-card-head">
         <span className="id">{ids.get(s.id)}</span>
         {s.state === "pending" ? <span className="stage-pill" data-stage={s.stage ?? "drafting"}>{STAGE_LABEL[s.stage ?? "drafting"]}</span> : <Pill state={s.state} />}
@@ -162,13 +224,9 @@ export function SessionCard({ s, ctx }: { s: BoardSession; ctx: CardCtx }) {
           {unblocks.map((u) => <LinkChip key={u.id} label="Unblocks" arrow="→" s={u} ctx={ctx} />)}
         </div>
       )}
-      {(s.state === "blocked" || s.state === "pending") && s.question && (
-        <div className="card-question" data-for-you={forYou}>
-          <div className="qh"><b>{forYou ? "Question for you" : `Question for the ${s.question.target === "supervisor" ? "board's owner" : s.question.target}`}</b>{s.open_questions > 1 && <span>{`${s.open_questions} open`}</span>}</div>
-          <p>{s.question.text}</p>
-          <a className="bw-btn sm" href={`/session/${s.id}`} onClick={linkClick}>{forYou ? "Answer" : "Open the question"}</a>
-        </div>
-      )}
+      {(s.state === "blocked" || s.state === "pending") && (s.questions ?? []).map((q) => (
+        <CardQuestion key={q.id} q={q} forYou={isFor(q.target, s, meId, board)} canAnswer={!!meId && (edit || !q.decision)} />
+      ))}
       <div className="bw-card-foot">
         {s.state === "pending" && (
           <>
@@ -197,7 +255,7 @@ export function SessionCard({ s, ctx }: { s: BoardSession; ctx: CardCtx }) {
           <>
             <span>{s.open_questions === 1 ? "Blocked on 1 question" : `Blocked on ${s.open_questions} questions`}</span>
             <span className="sp" />
-            {!s.question && <a className="bw-btn sm" href={`/session/${s.id}`} onClick={linkClick}>Open session</a>}
+            <a className="bw-btn sm" href={`/session/${s.id}`} onClick={linkClick}>Open session</a>
           </>
         )}
         {s.state === "completed" && (
@@ -248,15 +306,15 @@ function BoardRow({ row, view, ctx, onRename, collapsed, onToggle }: { row: Row;
 }
 
 // The board's rows, for the view the header picked.
-export function BoardCanvas({ board, sessions, sections, meId, view, onBuild, onReactivate, onRename, now }: {
+export function BoardCanvas({ board, sessions, sections, meId, view, onBuild, onReactivate, onRename, now, openId }: {
   board: BoardSummary; sessions: BoardSession[]; sections: Section[]; meId?: string; view: View;
-  onBuild?: (id: string) => void; onReactivate?: (id: string) => void; onRename?: (id: string, t: string) => void; now?: number;
+  onBuild?: (id: string) => void; onReactivate?: (id: string) => void; onRename?: (id: string, t: string) => void; now?: number; openId?: string;
 }) {
   const ids = useMemo(() => shortIds(sessions), [sessions]);
   const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
   const rows = boardRows(board, sessions, sections, meId);
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  const ctx: CardCtx = { board, meId, ids, byId, sections, showSection: true, onBuild, onReactivate, now };
+  const ctx: CardCtx = { board, meId, ids, byId, sections, showSection: true, onBuild, onReactivate, now, openId };
   return (
     <div className="board-rows" data-mode={board.mode} data-view={view}>
       {rows.map((r) => (

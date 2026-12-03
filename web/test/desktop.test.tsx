@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { SessionPage } from "../src/pages/Session";
+import { SessionSheet } from "../src/pages/Session";
 import { appLink, inDesktop, notify, openArtifact, route } from "../src/desktop";
 
 const g = globalThis as Record<string, unknown>;
@@ -17,8 +17,8 @@ test("board and session paths map to boardwork:// links", () => {
   expect(appLink("session", "s_42")).toBe("boardwork://session/s_42");
 });
 
-test("a session page offers to open it in the desktop app", () => {
-  const html = renderToString(<SessionPage id="s_42" />);
+test("a session sheet offers to open it in the desktop app", () => {
+  const html = renderToString(<SessionSheet id="s_42" onClose={() => {}} />);
   expect(html).toContain('href="boardwork://session/s_42"');
 });
 
@@ -32,7 +32,7 @@ test("in the desktop app, artifacts and notifications go to native commands", as
     ["open_artifact", { url: "https://example.com/a", title: "Mock" }],
     ["notify", { title: "Blocked", body: "S-4 needs you" }],
   ]);
-  expect(renderToString(<SessionPage id="s_42" />)).not.toContain("boardwork://");
+  expect(renderToString(<SessionSheet id="s_42" onClose={() => {}} />)).not.toContain("boardwork://");
 });
 
 test("in a browser, artifacts open a new tab and notifications use the Notification API", async () => {

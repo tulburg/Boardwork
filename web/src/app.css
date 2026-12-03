@@ -456,7 +456,12 @@
 .card-question { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--amber-line); border-radius: var(--radius-md); background: var(--amber-bg); }
 .card-question .qh { display: flex; justify-content: space-between; font-size: var(--text-sm); color: var(--amber-text); }
 .card-question p { margin: 0; font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--text); }
-.card-question .bw-btn { align-self: flex-start; }
+.card-question .opts { display: flex; flex-direction: column; gap: var(--space-1); }
+.card-question .opts .bw-opt:disabled { cursor: default; }
+.card-question .sugg { margin-left: var(--space-2); font-size: var(--text-xs); color: var(--muted); font-weight: var(--weight-regular); }
+.card-question .qa { display: flex; align-items: flex-end; gap: var(--space-2); }
+.card-question .qa .bw-input { flex: 1; min-width: 0; background: var(--card); }
+.card-question .qa textarea.bw-input { resize: vertical; min-height: 56px; font: inherit; }
 .board-card .bw-card-foot { padding-top: var(--space-3); border-top: 1px solid var(--border); color: var(--muted); }
 .board-card .bw-card-foot .sp { flex: 1; }
 .board-card .bw-card-foot .now { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
@@ -512,3 +517,30 @@
 .board-card .bw-card-foot > .bw-btn, .board-card .bw-card-foot > a { flex-shrink: 0; }
 @media (max-width: 1100px) { .board-float.left .stage-counts span[data-state="completed"], .board-float.left .stage-counts span[data-state="ready"] { display: none; } }
 .board-menu { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: var(--space-1); }
+
+/* D-21: a session opens in a sheet over its board, like Spill's details viewer. The sheet wraps
+   its content up to the window height; past that its body scrolls. */
+.session-sheet { position: fixed; top: 12px; right: 12px; z-index: 40; width: min(600px, calc(100vw - 24px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-lg); overflow: hidden; animation: sheetin 0.18s ease-out; }
+@keyframes sheetin { from { transform: translateX(16px); opacity: 0; } }
+.session-sheet .sheet-head { display: flex; flex-direction: column; gap: 10px; padding: var(--space-5) var(--space-6) 0; }
+.session-sheet .sheet-meta { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.session-sheet .sheet-meta .id { font-family: var(--font-mono); color: var(--text-2); }
+.session-sheet .sheet-meta .sp, .session-sheet .prov .sp, .session-sheet .sheet-actions .sp { flex: 1; }
+.session-sheet .kb { display: inline-flex; gap: 4px; }
+.session-sheet .kb button { min-width: 24px; height: 24px; padding: 0 6px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card); font: inherit; font-size: 12px; color: var(--text-2); cursor: pointer; }
+.session-sheet .kb button:hover { background: var(--inset); }
+.session-sheet .sheet-x { font-size: 18px; }
+.session-sheet h2 { margin: 4px 0 0; font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
+.session-sheet .prov { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-md); color: var(--text-2); }
+.session-sheet .prov .author { display: inline-flex; align-items: center; gap: 6px; }
+.session-sheet .sheet-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.session-sheet .bw-tabs { margin-top: var(--space-1); }
+.session-sheet .sheet-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6) var(--space-6); }
+.session-sheet .sheet-questions { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-5); }
+.session-sheet .brief-page { display: flex; flex-direction: column; gap: var(--space-5); }
+.session-sheet .brief-page .brief-versions { position: static; width: auto; }
+.session-sheet .chat-panel { position: static; height: auto; min-height: 360px; padding: 0; border: 0; background: none; }
+.board-card[data-open] { outline: 2px solid var(--indigo); outline-offset: 3px; }
+@media (min-width: 1360px) { .board-screen[data-sheet] .board-canvas { padding-right: 636px; } }
+.card-question.plain { padding: 0; border: 0; background: none; }
+.session-sheet .brief-versions h2 { font-size: var(--text-md); }

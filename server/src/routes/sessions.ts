@@ -186,6 +186,8 @@ export async function ofBoard(id: string, p: Principal) {
       (select count(*)::int from session_questions q where q.session_id = s.id and q.answer is null) as open_questions,
       coalesce((select array_agg(d.depends_on order by d.depends_on) from session_dependencies d where d.session_id = s.id), '{}') as depends_on,
       (select json_build_object('text', q.text, 'target', q.target) from session_questions q where q.session_id = s.id and q.answer is null order by q.created_at limit 1) as question,
+      coalesce((select json_agg(json_build_object('id', q.id, 'text', q.text, 'target', q.target, 'decision', q.decision, 'kind', q.kind, 'options', q.options, 'suggested', q.suggested) order by q.created_at)
+        from session_questions q where q.session_id = s.id and q.answer is null), '[]') as questions,
       (select data->'items' from timeline_entries where session_id = s.id and kind = 'todo' order by id desc limit 1) as todo,
       coalesce((select json_agg(json_build_object('text', body, 'done', (data->>'done')::boolean, 'at', created_at) order by id)
         from timeline_entries where session_id = s.id and kind = 'step'), '[]') as step_entries,

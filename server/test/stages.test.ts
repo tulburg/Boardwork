@@ -132,3 +132,35 @@ test("a message or an answer on a drafted session reaches the drafting agent, wh
   expect((await api(base, "/api/agent/inbox", { token: agent })).data.conversations).toEqual([expect.objectContaining({ session_id: id })]);
   expect((await row(id)).state).toBe("pending");
 });
+
+// D-21: a question is open text, one choice, or several choices, answered on the session card.
+test("choice and multi questions carry options, and answers must pick from them", async () => {
+  const { u, draft, b } = await boardOf();
+  const r = await draft([{ key: "a", title: "Sign-in", ...complete, stage: "review", questions: [
+    { text: "Which sign-in?", kind: "choice", options: ["GitHub only", "GitHub and email"], suggested: 0 },
+    { text: "Which providers later?", kind: "multi", options: ["Google", "GitLab", "SAML"] },
+    { text: "How long should a session last?" },
+  ] }]);
+  expect(r.status).toBe(201);
+  const bad = await draft([{ key: "x", title: "Bad", ...complete, questions: [{ text: "Pick one", kind: "choice", options: ["Only"] }] }]);
+  expect(bad.status).toBe(400);
+  expect(bad.data.error).toContain("2 to 10 options");
+  const card = (await api(base, `/api/boards/${b}/sessions`, { token: u.token })).data.sessions.find((s: any) => s.title === "Sign-in");
+  const [c, m, t] = card.questions;
+  expect(c).toMatchObject({ kind: "choice", options: ["GitHub only", "GitHub and email"], suggested: 0 });
+  expect(m).toMatchObject({ kind: "multi", suggested: null });
+  expect(t).toMatchObject({ kind: "text", options: [] });
+  const ans = (id: string, body: object) => api(base, `/api/questions/${id}/answer`, { method: "POST", token: u.token, body });
+  expect((await ans(c.id, { choices: [0, 1] })).data.error).toBe("pick one option");
+  expect((await ans(c.id, { choices: [5] })).status).toBe(400);
+  expect((await ans(m.id, { choices: [] })).data.error).toBe("pick at least one option");
+  expect((await ans(c.id, { choices: [1], answer: "Email for contractors" })).status).toBe(200);
+  expect((await ans(m.id, { choices: [2, 0] })).status).toBe(200);
+  expect((await ans(t.id, { answer: "" })).status).toBe(400);
+  expect((await ans(t.id, { answer: "A week" })).status).toBe(200);
+  const rows = await sql`select answer, choices from session_questions where session_id = ${card.id} order by created_at`;
+  expect(rows.map((x: any) => x.answer)).toEqual(["GitHub and email. Email for contractors", "Google; SAML", "A week"]);
+  expect(rows[1].choices).toEqual([0, 2]);
+  const after = (await api(base, `/api/boards/${b}/sessions`, { token: u.token })).data.sessions.find((s: any) => s.id === card.id);
+  expect(after.questions).toEqual([]);
+});

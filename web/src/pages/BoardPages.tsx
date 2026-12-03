@@ -1,12 +1,13 @@
 // A board's pages (S-8, S-15): the board itself, with its brief and settings in modals opened from
 // the board name (D-18). /board/:id/brief and /board/:id/settings open the board with that modal up.
 import { Attachments, Button, Composer, Empty, Input, Markdown, Pill, Segmented, Spinner } from "@boardwork/ui";
-import { useCallback, useEffect, useState } from "react";
-import { type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type PersonalAgent, type Settings, fromBriefAttachments, addSection, buildSession, createBoardSession, getBoard, getBoardOutline, issueDraftingToken, moveSession, renameSection, type Section, getBrief, getSettings, saveBrief, saveSettings, toBriefAttachments, unfurlLink } from "../api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type PersonalAgent, type Settings, fromBriefAttachments, addSection, buildSession, createBoardSession, getBoard, getBoardOutline, getSession, issueDraftingToken, moveSession, renameSection, type Section, getBrief, getSettings, saveBrief, saveSettings, toBriefAttachments, unfurlLink } from "../api";
 import { appLink, inDesktop } from "../desktop";
 import { navigate } from "../nav";
 import { realtime } from "../realtime";
-import { BoardCanvas, BoardHeader, type MenuAction, Modal, type View } from "./Board";
+import { BoardCanvas, BoardHeader, type MenuAction, Modal, shortIds, type View } from "./Board";
+import { SessionSheet, type SessionTab } from "./Session";
 import { BUILD_MODES, BuildModeChoice } from "./BuildMode";
 import { SharingSection } from "./Sharing";
 import { AgentInvites, AgentRules } from "./AgentInvites";
@@ -29,14 +30,31 @@ function useBoard(id: string) {
   return { board, error };
 }
 
-export function BoardPage({ me, id, tab }: { me?: Me | null; id: string; tab: BoardTab }) {
+// D-21: which board each session is on, so /session/<id> opens over its board without a round trip.
+export const sessionBoards = new Map<string, string>();
+export type OpenSheet = { id: string; tab: SessionTab };
+
+export function BoardPage({ me, id, tab, sheet }: { me?: Me | null; id: string; tab: BoardTab; sheet?: OpenSheet }) {
   const { board, error } = useBoard(id);
   if (error) return <div className="app"><Topbar me={me} /><main className="board-body"><Empty title="This board is not available">{error}</Empty></main></div>;
   if (!board) return <div className="board-screen loading"><Spinner /></div>;
-  return <BoardScreen me={me} board={board} tab={tab} />;
+  return <BoardScreen me={me} board={board} tab={tab} sheet={sheet} />;
 }
 
-function BoardScreen({ me, board, tab }: { me?: Me | null; board: BoardSummary; tab: BoardTab }) {
+// /session/<id> from a link: find the session's board, then show the board with the sheet open.
+export function SessionRoute({ me, id, tab }: { me?: Me | null; id: string; tab: SessionTab }) {
+  const [boardId, setBoardId] = useState(sessionBoards.get(id));
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (boardId) return;
+    getSession(id).then((s) => (sessionBoards.set(id, s.board_id), setBoardId(s.board_id)), (e) => setError(e.message));
+  }, [id]);
+  if (error) return <div className="app"><Topbar me={me} /><main className="board-body"><Empty title="This session is not available">{error}</Empty></main></div>;
+  if (!boardId) return <div className="board-screen loading"><Spinner /></div>;
+  return <BoardPage me={me} id={boardId} tab="board" sheet={{ id, tab }} />;
+}
+
+function BoardScreen({ me, board, tab, sheet }: { me?: Me | null; board: BoardSummary; tab: BoardTab; sheet?: OpenSheet }) {
   const [sessions, setSessions] = useState<BoardSession[] | null>(null);
   const [sections, setSections] = useState<Section[]>([]);
   const [view, setView] = useState<View>("yours");
@@ -45,7 +63,10 @@ function BoardScreen({ me, board, tab }: { me?: Me | null; board: BoardSummary; 
   const edit = board.role !== "watcher";
   const agent = board.role === "owner" ? me?.agent ?? null : null;
   const [draftState, setDraftState] = useState(board.draft_state);
-  const load = useCallback(() => getBoardOutline(board.id).then((d) => (setSessions(d.sessions), setSections(d.sections)), () => setSessions((s) => s ?? [])), [board.id]);
+  const load = useCallback(() => getBoardOutline(board.id).then((d) => {
+    for (const x of d.sessions) sessionBoards.set(x.id, board.id);
+    setSessions(d.sessions); setSections(d.sections);
+  }, () => setSessions((s) => s ?? [])), [board.id]);
   useEffect(() => {
     void load();
     const rt = realtime((e) => {
@@ -64,8 +85,20 @@ function BoardScreen({ me, board, tab }: { me?: Me | null; board: BoardSummary; 
   };
   const act = (p: Promise<unknown>) => p.then(() => load(), (e) => setError((e as Error).message));
   const list = sessions ?? [];
+  const ids = useMemo(() => shortIds(list), [sessions]);
+  const closeSheet = useCallback(() => navigate(`/board/${board.id}`), [board.id]);
+  // Up and down step through the cards in the order the board shows them.
+  const step = useCallback((dir: 1 | -1) => {
+    const cards = [...document.querySelectorAll<HTMLElement>(".board-card[data-session]")].map((el) => el.dataset.session!);
+    const at = cards.indexOf(sheet?.id ?? "");
+    const next = cards[at < 0 ? 0 : (at + dir + cards.length) % cards.length];
+    if (next && next !== sheet?.id) {
+      navigate(sheet?.tab && sheet.tab !== "timeline" ? `/session/${next}/${sheet.tab}` : `/session/${next}`);
+      document.querySelector(`.board-card[data-session="${next}"]`)?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [sheet?.id, sheet?.tab]);
   return (
-    <div className="board-screen" data-route={`board/${board.id}`}>
+    <div className="board-screen" data-route={`board/${board.id}`} data-sheet={sheet ? "open" : undefined}>
       <BoardHeader board={board} me={me} sessions={list} sections={sections} view={view} onView={setView} onPick={pick} desktop={!inDesktop()} />
       <main className="board-canvas">
         {edit && draftState !== "none" && draftState !== "drafted" && <div className="board-banner"><DraftingAgent boardId={board.id} state={draftState} agent={agent} /></div>}
@@ -74,16 +107,18 @@ function BoardScreen({ me, board, tab }: { me?: Me | null; board: BoardSummary; 
           <BoardCanvas board={board} sessions={sessions} sections={sections} meId={me?.id} view={view}
             onBuild={edit ? (sid) => act(buildSession(sid)) : undefined}
             onReactivate={edit ? (sid) => act(moveSession(sid, "queued")) : undefined}
+            openId={sheet?.id}
             />
         ) : (
           <Empty title={agent && (draftState === "waiting" || draftState === "drafting") ? `Sessions appear here as ${agent.name} drafts them` : draftState === "waiting" ? "Waiting for an agent to draft this board's sessions" : "No sessions yet"}>The brief and settings are in the menu under the board's name.</Empty>
         )}
       </main>
+      {sheet && <SessionSheet key={sheet.id} me={me} id={sheet.id} tab={sheet.tab} label={ids.get(sheet.id)} card={list.find((x) => x.id === sheet.id)} board={board} onClose={closeSheet} onStep={step} />}
       {tab === "brief" && <Modal title="Brief" wide onClose={close}><BriefPage board={board} /></Modal>}
       {tab === "settings" && <Modal title="Settings" onClose={close}><SettingsPage board={board} /></Modal>}
       {local === "new-session" && (
         <Modal title="New session" onClose={() => setLocal(null)}>
-          <NewSession open onCancel={() => setLocal(null)} onCreate={async (f) => { const s = await createBoardSession(board.id, f); navigate(`/session/${s.id}/details`); }} />
+          <NewSession open onCancel={() => setLocal(null)} onCreate={async (f) => { const s = await createBoardSession(board.id, f); sessionBoards.set(s.id, board.id); setLocal(null); navigate(`/session/${s.id}/details`); }} />
         </Modal>
       )}
       {local === "sections" && (

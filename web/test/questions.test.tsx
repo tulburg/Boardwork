@@ -39,7 +39,11 @@ test("an answered question replaces its open copy live", () => {
 
 test("a blocked session needs you first on the board, with its question", () => {
   const sessions: BoardSession[] = [
-    { id: "s1", title: "Sign-in", state: "blocked", kind: "code", author: "tolu", author_id: "u1", open_questions: 2, question: { text: "GitHub only?", target: "author" } },
+    { id: "s1", title: "Sign-in", state: "blocked", kind: "code", author: "tolu", author_id: "u1", open_questions: 2, question: { text: "GitHub only?", target: "author" },
+      questions: [
+        { id: "q1", text: "GitHub only?", target: "author", decision: true, kind: "choice", options: ["GitHub only", "GitHub and email"], suggested: 0 },
+        { id: "q2", text: "Which providers later?", target: "author", decision: true, kind: "multi", options: ["Google", "GitLab", "SAML"], suggested: null },
+      ] },
     { id: "s2", title: "Dashboard", state: "active", kind: "code", author: "ada", author_id: "u2", open_questions: 0 },
   ];
   const html = renderToString(<BoardCanvas board={board} sessions={sessions} sections={[]} meId="u1" view="yours" />);
@@ -49,4 +53,29 @@ test("a blocked session needs you first on the board, with its question", () => 
   expect(html).toContain("Blocked on 2 questions");
   expect(html).toContain('href="/session/s1"');
   expect(renderToString(<BoardCanvas board={board} sessions={[sessions[1]!]} sections={[]} meId="u1" view="yours" />)).not.toContain('data-row="needs"');
+});
+
+// D-21: questions are answered on the card itself: one choice, several, or open text.
+test("a card shows each open question with its options or a text box, answerable in place", () => {
+  const base = { id: "s1", title: "Sign-in", state: "pending" as const, stage: "review" as const, kind: "code" as const, author: "tolu", author_id: "u1", open_questions: 3 };
+  const s: BoardSession = { ...base, questions: [
+    { id: "q1", text: "GitHub only?", target: "author", decision: true, kind: "choice", options: ["GitHub only", "GitHub and email"], suggested: 1 },
+    { id: "q2", text: "Which providers later?", target: "supervisor", decision: true, kind: "multi", options: ["Google", "GitLab"], suggested: null },
+    { id: "q3", text: "How long should a session last?", target: "author", decision: false, kind: "text", options: [], suggested: null },
+  ] };
+  const html = renderToString(<BoardCanvas board={board} sessions={[s]} sections={[]} meId="u1" view="yours" />);
+  for (const q of ["q1", "q2", "q3"]) expect(html).toContain(`data-question="${q}"`);
+  expect(html).toContain("GitHub and email");
+  expect(html).toContain("Suggested");
+  expect(html).toContain('role="radiogroup"');
+  expect(html).toContain('role="group"');
+  expect(html).toContain("bw-check");
+  expect(html).toContain("Pick any");
+  expect(html).toContain('placeholder="Your answer"');
+  expect(html).toContain('placeholder="Add a note (optional)"');
+  // A watcher sees decision questions but cannot answer them; other questions stay open to them.
+  const watcher = renderToString(<BoardCanvas board={{ ...board, role: "watcher" }} sessions={[s]} sections={[]} meId="u9" view="yours" />);
+  expect(watcher).toContain("GitHub only?");
+  expect(watcher).toContain("Question for the board&#x27;s owner");
+  expect(watcher.match(/placeholder=/g)?.length).toBe(1);
 });

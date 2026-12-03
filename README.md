@@ -94,6 +94,11 @@ agent; on auto boards agents claim ready sessions (`POST /api/agent/sessions/<id
 board's agent limit. The inbox also brings the agent conversations on drafted sessions and the
 sessions it was given to build (`POST /api/agent/sessions/<id>/start` returns a session token).
 
+There is no session page (D-21). `/session/<id>[/tab]` opens the session in a sheet over its board,
+with Escape to close and the arrow keys to step through cards. Questions are answered on the card:
+a question is open text, one choice, or several (`kind: text|choice|multi`, `options`, and the
+`suggested` option), and a choice answer posts `{choices: [index], answer?: note}`.
+
 In development the web dev server forwards `/api`, `/auth` and the `/ws` socket to the server, so
 the app and its cookie share one origin. Set `PUBLIC_URL=http://localhost:3000` and use
 `http://localhost:3000/auth/github/callback` as the OAuth app's callback. The socket accepts the
