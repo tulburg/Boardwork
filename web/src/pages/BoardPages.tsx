@@ -1,0 +1,162 @@
+// A board's pages (S-8): its home (the board view comes with S-15), its brief with versions, and
+// its settings. They share a header with the board's title and tabs.
+import { Attachments, Button, Composer, Empty, Markdown, Pill, Spinner, Tabs } from "@boardwork/ui";
+import { useEffect, useState } from "react";
+import { type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, getBoard, getBrief, getSettings, saveBrief, saveSettings, toBriefAttachments, unfurlLink } from "../api";
+import { appLink, inDesktop } from "../desktop";
+import { navigate } from "../nav";
+import { BUILD_MODES, BuildModeChoice } from "./BuildMode";
+import { Topbar } from "./Topbar";
+
+export type BoardTab = "board" | "brief" | "settings";
+
+export function BoardShell({ me, board, tab, children }: { me?: Me | null; board: BoardSummary | null; tab: BoardTab; children: React.ReactNode }) {
+  const id = board?.id;
+  return (
+    <div className="app">
+      <Topbar me={me}>{id && !inDesktop() && <a className="bw-btn ghost sm" href={appLink("board", id)}>Open in the desktop app</a>}</Topbar>
+      <div className="board-head">
+        <h1>{board?.title ?? " "}</h1>
+        {id && (
+          <Tabs<BoardTab> value={tab} onChange={(t) => navigate(t === "board" ? `/board/${id}` : `/board/${id}/${t}`)} tabs={[{ id: "board", label: "Board" }, { id: "brief", label: "Brief" }, { id: "settings", label: "Settings" }]} />
+        )}
+      </div>
+      <main className="board-body">{children}</main>
+    </div>
+  );
+}
+
+function useBoard(id: string) {
+  const [board, setBoard] = useState<BoardSummary | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => void getBoard(id).then(setBoard, (e) => setError(e.message)), [id]);
+  return { board, error };
+}
+
+export function BoardPage({ me, id, tab }: { me?: Me | null; id: string; tab: BoardTab }) {
+  const { board, error } = useBoard(id);
+  if (error) return <BoardShell me={me} board={null} tab={tab}><Empty title="This board is not available">{error}</Empty></BoardShell>;
+  return (
+    <BoardShell me={me} board={board} tab={tab}>
+      {!board ? <Spinner /> : tab === "brief" ? <BriefPage board={board} /> : tab === "settings" ? <SettingsPage board={board} /> : <BoardHome board={board} />}
+    </BoardShell>
+  );
+}
+
+function BoardHome({ board }: { board: BoardSummary }) {
+  return (
+    <div data-route={`board/${board.id}`}>
+      <Empty title={board.draft_state === "waiting" ? "Waiting for an agent to draft this board's sessions" : `${board.sessions} sessions`}>
+        The board view comes with the next build. Meanwhile the brief and settings are here.
+      </Empty>
+    </div>
+  );
+}
+
+export function BriefView({ brief, versions, viewing, onView }: { brief: Brief; versions: BriefVersion[]; viewing: number; onView: (v: number) => void }) {
+  return (
+    <aside className="brief-versions">
+      <h2>Versions</h2>
+      <ol>
+        {versions.map((v) => (
+          <li key={v.version}>
+            <button type="button" className={v.version === viewing ? "on" : ""} onClick={() => onView(v.version)}>
+              <span className="bw-mono">v{v.version}</span>
+              <span>{v.author}</span>
+              <span className="when">{new Date(v.created_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {viewing !== versions[0]?.version && <p className="note">{`Viewing v${brief.version}. Editing saves a new version.`}</p>}
+    </aside>
+  );
+}
+
+function BriefPage({ board }: { board: BoardSummary }) {
+  const [data, setData] = useState<{ brief: Brief; versions: BriefVersion[] } | null>(null);
+  const [old, setOld] = useState<Brief | null>(null);
+  const [edit, setEdit] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => void getBrief(board.id).then(setData, (e) => setError(e.message)), [board.id]);
+  if (error) return <Empty title="Could not load the brief">{error}</Empty>;
+  if (!data) return <Spinner />;
+  const latest = data.brief;
+  const shown = old ?? latest;
+  const canEdit = board.role !== "watcher";
+  return (
+    <div className="brief-page">
+      <section className="brief-main">
+        <div className="brief-bar">
+          <Pill state="queued">v{shown.version}</Pill>
+          {old && <span className="note">An earlier version</span>}
+          <span className="sp" />
+          {canEdit && !edit && <Button size="sm" onClick={() => (setOld(null), setEdit(true))}>Edit brief</Button>}
+          {edit && <Button size="sm" variant="ghost" onClick={() => setEdit(false)}>Cancel</Button>}
+        </div>
+        {edit ? (
+          <Composer
+            surface="brief"
+            initial={latest.markdown}
+            initialAttachments={fromBriefAttachments(latest.attachments)}
+            unfurl={unfurlLink}
+            keepAfterSend
+            autoFocus
+            onSend={async (m) => {
+              setError("");
+              const next = await saveBrief(board.id, m.markdown, await toBriefAttachments(m.attachments));
+              setData(next);
+              setEdit(false);
+            }}
+          />
+        ) : (
+          <>
+            <Markdown source={shown.markdown} />
+            {shown.attachments.length > 0 && <Attachments items={fromBriefAttachments(shown.attachments)} />}
+          </>
+        )}
+      </section>
+      <BriefView brief={shown} versions={data.versions} viewing={shown.version} onView={(v) => (v === latest.version ? setOld(null) : getBrief(board.id, v).then((d) => setOld(d.brief)), setEdit(false))} />
+    </div>
+  );
+}
+
+export function SettingsView({ settings, canChange, onChange, saving }: { settings: Settings; canChange: boolean; onChange?: (s: Settings) => void; saving?: boolean }) {
+  const mode = BUILD_MODES.find((m) => m.id === settings.build_mode)!;
+  return (
+    <div className="settings-page">
+      <section>
+        <h2>Build setting</h2>
+        <p className="current" data-build-mode={settings.build_mode}>{`${mode.title}: ${mode.text}`}</p>
+        <BuildModeChoice value={settings.build_mode} disabled={!canChange || saving} onChange={(m) => onChange?.({ ...settings, build_mode: m })} />
+        {!canChange && <p className="note">Only the board's owner changes this.</p>}
+      </section>
+      <section>
+        <h2>Visibility</h2>
+        <p className="current" data-visibility={settings.visibility}>Private: only the board's members can see it.</p>
+      </section>
+      <section>
+        <h2>Drafting</h2>
+        <p className="current">{settings.draft_state === "waiting" ? "The brief is waiting for an agent to draft the board's sessions." : settings.draft_state === "drafting" ? "An agent is drafting the board's sessions." : settings.draft_state === "drafted" ? "The board's sessions are drafted." : "No drafting requested."}</p>
+      </section>
+    </div>
+  );
+}
+
+function SettingsPage({ board }: { board: BoardSummary }) {
+  const [s, setS] = useState<Settings | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => void getSettings(board.id).then(setS, (e) => setError(e.message)), [board.id]);
+  if (!s) return error ? <Empty title="Could not load settings">{error}</Empty> : <Spinner />;
+  return (
+    <>
+      <SettingsView settings={s} canChange={board.role === "owner"} saving={saving} onChange={async (next) => {
+        setSaving(true);
+        setError("");
+        try { setS(await saveSettings(board.id, { build_mode: next.build_mode })); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
+      }} />
+      {error && <p className="bw-field-err">{error}</p>}
+    </>
+  );
+}

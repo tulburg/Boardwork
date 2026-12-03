@@ -6,6 +6,7 @@ import { ApiError, type Me, getMe } from "./api";
 import { appLink, inDesktop, route } from "./desktop";
 import { onNavigate } from "./nav";
 import { Dashboard } from "./pages/Dashboard";
+import { BoardPage, type BoardTab } from "./pages/BoardPages";
 import { NewBoard } from "./pages/NewBoard";
 import { SignIn } from "./pages/SignIn";
 import { Topbar } from "./pages/Topbar";
@@ -36,15 +37,17 @@ export function App({ path: fixed }: { path?: string }) {
   const path = usePath(fixed);
   const me = useMe();
   if (path === "/ui" || path === "/ui/") return <Reference />;
+  const b = /^\/board\/([\w-]+)(?:\/(brief|settings))?\/?$/.exec(path);
   const r = route(path);
-  if (r) return <Placeholder kind={r.kind} id={r.id} me={me} />;
+  if (r?.kind === "session") return <Placeholder kind={r.kind} id={r.id} me={me} />;
   if (me === undefined) return <div className="app-loading"><Spinner size={16} /></div>;
   if (me === null || path === "/signin") return <SignIn />;
+  if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;
   if (path === "/new") return <NewBoard me={me} />;
   return <Dashboard me={me} />;
 }
 
-// Board and session pages until S-15 and the session specs build them.
+// The session page until the session specs build it.
 function Placeholder({ kind, id, me }: { kind: "board" | "session"; id: string; me?: Me | null }) {
   return (
     <div className="app">

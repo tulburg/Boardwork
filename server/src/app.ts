@@ -5,6 +5,7 @@ import * as auth from "./routes/auth";
 import * as boards from "./routes/boards";
 import * as sessions from "./routes/sessions";
 import * as tokens from "./routes/tokens";
+import * as uploads from "./routes/uploads";
 import { unfurl } from "./routes/unfurl";
 import type { Principal } from "./tokens";
 
@@ -20,6 +21,13 @@ const api: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/boards$/, (_r, _a, p) => boards.list(p)],
   ["POST", /^\/api\/boards$/, (r, _a, p) => boards.create(r, p)],
   ["GET", /^\/api\/boards\/([\w-]+)$/, (_r, [id], p) => boards.one(id!, p)],
+  ["GET", /^\/api\/boards\/([\w-]+)\/brief$/, (_r, [id], p) => boards.brief(id!, p)],
+  ["GET", /^\/api\/boards\/([\w-]+)\/brief\/(\d+)$/, (_r, [id, v], p) => boards.brief(id!, p, v)],
+  ["PUT", /^\/api\/boards\/([\w-]+)\/brief$/, (r, [id], p) => boards.editBrief(r, id!, p)],
+  ["GET", /^\/api\/boards\/([\w-]+)\/settings$/, (_r, [id], p) => boards.settings(id!, p)],
+  ["PATCH", /^\/api\/boards\/([\w-]+)\/settings$/, (r, [id], p) => boards.changeSettings(r, id!, p)],
+  ["POST", /^\/api\/uploads$/, (r, _a, p) => uploads.create(r, p)],
+  ["GET", /^\/api\/uploads\/([\w-]+)$/, (_r, [id], p) => uploads.read(id!, p)],
   ["GET", /^\/api\/unfurl$/, (r) => unfurl(r)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];

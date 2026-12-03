@@ -31,6 +31,7 @@ const server = Bun.serve<Pipe>({
     "/new": index,
     "/signin": index,
     "/board/:id": index,
+    "/board/:id/:tab": index,
     "/session/:id": index,
     "/api/*": proxy,
     "/auth/*": proxy,

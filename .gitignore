@@ -7,3 +7,4 @@ desktop/gen/
 .spill/
 .mcp.json
 designs/
+.data/

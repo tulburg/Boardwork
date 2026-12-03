@@ -69,8 +69,12 @@
 .bw-att .th { flex-shrink: 0; width: 40px; height: 40px; border-radius: var(--radius-xs); background: var(--inset) center / cover no-repeat; display: grid; place-items: center; color: var(--muted); }
 .bw-att .th.ext { font-family: var(--font-mono); font-size: 10px; font-weight: var(--weight-medium); color: var(--text-2); }
 .bw-att.file[data-kind="file"] .th.ext { background: var(--red-bg); color: var(--red-text); }
+.bw-att .th.board { background: var(--inset); color: var(--text-2); }
 .bw-att .meta { display: flex; flex-direction: column; min-width: 0; padding-right: var(--space-5); }
 .bw-att .nm, .bw-att .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bw-att a.nm { text-decoration: none; }
+.bw-att a.nm::after { content: ""; position: absolute; inset: 0; }
+@media (hover: hover) { .bw-att:has(a.nm):hover { border-color: var(--line); } }
 .bw-att .nm { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--text); }
 .bw-att .sub { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
 .bw-att .x {
@@ -99,3 +103,6 @@
 }
 .bw-emoji-grid button { height: 32px; border: 0; border-radius: var(--radius-sm); background: none; font-size: 18px; cursor: pointer; }
 @media (hover: hover) { .bw-emoji-grid button:hover { background: var(--inset); } }
+
+.bw-markdown { max-height: none; overflow: visible; padding: 0; }
+.bw-markdown .bl.ol::before { content: attr(data-n) "."; }

@@ -1,7 +1,13 @@
 import { boardAccess } from "../access";
 import { boardsFor, createBoard, titleFromBrief } from "../boards";
+import { briefOf, checkAttachments, handOff, saveBrief, versionsOf } from "../briefs";
+import { sql } from "../db";
+import { emit } from "../events";
 import { body, err, json } from "../http";
 import type { Principal } from "../tokens";
+
+const MODES = ["approval", "auto"] as const;
+type Mode = (typeof MODES)[number];
 
 export async function list(p: Principal) {
   if (p.kind !== "user") return err(403, "agents cannot list boards");
@@ -13,12 +19,60 @@ export async function one(id: string, p: Principal) {
   return json({ board: (await boardsFor(p.userId, id))[0] });
 }
 
-export async function create(req: Request, p: Principal) {
-  if (p.kind !== "user") return err(403, "agents cannot create boards");
-  const { title, brief } = await body<{ title?: string; brief?: string }>(req);
-  const b = String(brief ?? "").trim();
+function cleanBrief(v: unknown): string | Response {
+  const b = String(v ?? "").trim();
   if (!b) return err(400, "a board starts from a brief");
   if (b.length > 100_000) return err(413, "the brief is too long");
+  return b;
+}
+
+export async function create(req: Request, p: Principal) {
+  if (p.kind !== "user") return err(403, "agents cannot create boards");
+  const { title, brief, build_mode, attachments } = await body<{ title?: string; brief?: string; build_mode?: Mode; attachments?: unknown }>(req);
+  const b = cleanBrief(brief);
+  if (b instanceof Response) return b;
+  const mode = build_mode ?? "approval";
+  if (!MODES.includes(mode)) return err(400, "build_mode must be approval or auto");
+  const atts = await checkAttachments(p, null, attachments);
+  if (typeof atts === "string") return err(400, atts);
   const t = String(title ?? "").trim().slice(0, 120) || titleFromBrief(b);
-  return json({ board: await createBoard(p.userId, t, b) }, 201);
+  const board = await createBoard(p.userId, t, b, mode, atts);
+  await handOff(board.id, p.userId, 1);
+  return json({ board: (await boardsFor(p.userId, board.id))[0] }, 201);
+}
+
+export async function brief(id: string, p: Principal, version?: string) {
+  if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
+  const b = await briefOf(id, version ? Number(version) : undefined);
+  if (!b) return err(404, "no such version");
+  return json({ brief: b, versions: await versionsOf(id) });
+}
+
+export async function editBrief(req: Request, id: string, p: Principal) {
+  if ((await boardAccess(p, id)) !== "write") return err(403, "you cannot edit this board's brief");
+  const { markdown, attachments } = await body<{ markdown?: string; attachments?: unknown }>(req);
+  const b = cleanBrief(markdown);
+  if (b instanceof Response) return b;
+  const atts = await checkAttachments(p, id, attachments);
+  if (typeof atts === "string") return err(400, atts);
+  const v = await sql.begin((tx) => saveBrief(tx as unknown as typeof sql, id, p.userId, b, atts));
+  await emit(`board:${id}`, "board.brief", p.userId, { version: v });
+  return json({ brief: await briefOf(id), versions: await versionsOf(id) });
+}
+
+export async function settings(id: string, p: Principal) {
+  if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
+  const [s] = await sql`select build_mode, visibility, draft_state from boards where id = ${id}`;
+  return json({ settings: s });
+}
+
+export async function changeSettings(req: Request, id: string, p: Principal) {
+  if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
+  const [owner] = await sql`select 1 from board_members where board_id = ${id} and user_id = ${p.userId} and role = 'owner'`;
+  if (!owner || p.kind !== "user") return err(403, "only the board's owner changes its settings");
+  const { build_mode } = await body<{ build_mode?: Mode }>(req);
+  if (!build_mode || !MODES.includes(build_mode)) return err(400, "build_mode must be approval or auto");
+  const [s] = await sql`update boards set build_mode = ${build_mode}, updated_at = now() where id = ${id} returning build_mode, visibility, draft_state`;
+  await emit(`board:${id}`, "board.mode", p.userId, { build_mode });
+  return json({ settings: s });
 }

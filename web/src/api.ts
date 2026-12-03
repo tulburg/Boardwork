@@ -1,10 +1,11 @@
 // Calls to the Boardwork server. In development web/dev.ts proxies /api and /auth to it, so the
 // browser's sign-in cookie goes along on the same origin.
-import type { LinkPreview } from "@boardwork/ui";
+import type { Attachment, LinkPreview } from "@boardwork/ui";
 
 export type Me = { id: string; login: string; name: string | null; avatar_url: string | null };
 export type Member = { id: string; login: string; name: string | null; avatar_url: string | null; role: string };
-export type BoardSummary = { id: string; title: string; role: "owner" | "member" | "watcher"; blocked: number; sessions: number; updated_at: string; members: Member[] };
+export type BuildMode = "approval" | "auto";
+export type BoardSummary = { id: string; title: string; role: "owner" | "member" | "watcher"; build_mode: BuildMode; visibility: "private"; draft_state: string; blocked: number; sessions: number; updated_at: string; members: Member[] };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -22,10 +23,64 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const getMe = () => call<{ user: Me }>("/api/me").then((d) => d.user);
 export const getBoards = () => call<{ boards: BoardSummary[] }>("/api/boards").then((d) => d.boards);
 export const getBoard = (id: string) => call<{ board: BoardSummary }>(`/api/boards/${id}`).then((d) => d.board);
-export const createBoard = (brief: string, title?: string) =>
-  call<{ board: BoardSummary }>("/api/boards", { method: "POST", body: JSON.stringify({ brief, title }) }).then((d) => d.board);
+export const createBoard = (brief: string, o: { title?: string; build_mode?: BuildMode; attachments?: BriefAttachment[] } = {}) =>
+  call<{ board: BoardSummary }>("/api/boards", { method: "POST", body: JSON.stringify({ brief, ...o }) }).then((d) => d.board);
 
+// The brief (S-8): its attachments as the server stores them.
+export type BriefAttachment =
+  | { kind: "file" | "image"; upload: string; name: string; type: string; size: number }
+  | { kind: "link"; url: string; title?: string; description?: string; image?: string; site?: string }
+  | { kind: "board"; board: string; title: string };
+export type Brief = { version: number; markdown: string; attachments: BriefAttachment[]; author_id: string; created_at: string };
+export type BriefVersion = { version: number; author: string; created_at: string };
+export type Settings = { build_mode: BuildMode; visibility: "private"; draft_state: string };
+
+export const getBrief = (id: string, version?: number) =>
+  call<{ brief: Brief; versions: BriefVersion[] }>(`/api/boards/${id}/brief${version ? `/${version}` : ""}`);
+export const saveBrief = (id: string, markdown: string, attachments: BriefAttachment[]) =>
+  call<{ brief: Brief; versions: BriefVersion[] }>(`/api/boards/${id}/brief`, { method: "PUT", body: JSON.stringify({ markdown, attachments }) });
+export const getSettings = (id: string) => call<{ settings: Settings }>(`/api/boards/${id}/settings`).then((d) => d.settings);
+export const saveSettings = (id: string, s: { build_mode: BuildMode }) =>
+  call<{ settings: Settings }>(`/api/boards/${id}/settings`, { method: "PATCH", body: JSON.stringify(s) }).then((d) => d.settings);
+
+export async function uploadFile(file: Blob, name: string): Promise<{ id: string; url: string; name: string; type: string; size: number }> {
+  const r = await fetch(`/api/uploads?name=${encodeURIComponent(name)}`, { method: "POST", credentials: "same-origin", headers: { "content-type": file.type || "application/octet-stream" }, body: file });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(r.status, data.error ?? "upload failed");
+  return data.upload;
+}
+
+// Composer attachments to the brief's: files are uploaded first, board links become board refs.
+export async function toBriefAttachments(list: Attachment[]): Promise<BriefAttachment[]> {
+  return Promise.all(list.map(async (a): Promise<BriefAttachment> => {
+    if (a.kind === "link") {
+      if (a.board) return { kind: "board", board: a.board, title: a.title ?? a.name };
+      return { kind: "link", url: a.url, title: a.title, description: a.description, image: a.image, site: a.site };
+    }
+    const id = a.upload ?? (a.file ? (await uploadFile(a.file, a.name)).id : null);
+    if (!id) throw new Error(`${a.name} could not be uploaded`);
+    return { kind: a.kind, upload: id, name: a.name, type: a.type, size: a.size };
+  }));
+}
+
+// The brief's attachments back to the composer's.
+export function fromBriefAttachments(list: BriefAttachment[]): Attachment[] {
+  return list.map((a, i): Attachment => {
+    const id = `saved-${i}`;
+    if (a.kind === "board") return { id, kind: "link", url: `${location.origin}/board/${a.board}`, name: a.title, title: a.title, board: a.board };
+    if (a.kind === "link") return { ...a, id, name: a.site ?? new URL(a.url).hostname };
+    return { id, kind: a.kind, name: a.name, type: a.type, size: a.size, upload: a.upload, url: `/api/uploads/${a.upload}` };
+  });
+}
+
+// A link to a board on this app shows as that board; any other link gets a preview from the server.
 export async function unfurlLink(url: string): Promise<LinkPreview | null> {
+  const u = new URL(url);
+  const m = /^\/board\/([\w-]+)\/?$/.exec(u.pathname);
+  if (m && u.origin === location.origin) {
+    const b = await getBoard(m[1]!).catch(() => null);
+    return b ? { title: b.title, board: b.id, site: "Board" } : null;
+  }
   const r = await fetch(`/api/unfurl?url=${encodeURIComponent(url)}`, { credentials: "same-origin" }).catch(() => null);
   return r?.ok ? ((await r.json()) as LinkPreview) : null;
 }

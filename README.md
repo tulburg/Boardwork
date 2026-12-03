@@ -81,14 +81,22 @@ cookie only from the web app's origin (`WEB_URL`).
 | `/` | Dashboard: your boards, their members, and a badge for blocked sessions that updates live |
 | `/new` | A new board from a brief |
 | `/signin` | Sign in with GitHub |
-| `/board/<id>`, `/session/<id>` | Board and session pages (built by later specs) |
+| `/board/<id>` | A board (the board view comes with S-15) |
+| `/board/<id>/brief` | The brief, its attachments and versions; edit to save a new version |
+| `/board/<id>/settings` | Build setting (owner can change), visibility, drafting state |
+| `/session/<id>` | Session page (built by later specs) |
 | `/ui` | Design system reference |
 
 | API | Does |
 | --- | --- |
 | `GET /api/boards` | Your boards with members, session and blocked counts |
 | `GET /api/boards/<id>` | One board's summary |
-| `POST /api/boards` | `{ brief, title? }` creates a board; you own it |
+| `POST /api/boards` | `{ brief, title?, build_mode?, attachments? }` creates a private board you own and hands the brief to a drafting agent |
+| `GET /api/boards/<id>/brief[/<version>]` | The brief (latest or one version) and the list of versions |
+| `PUT /api/boards/<id>/brief` | `{ markdown, attachments }` saves a new version |
+| `GET`, `PATCH /api/boards/<id>/settings` | `build_mode` (`approval` or `auto`), visibility, drafting state; only the owner changes them |
+| `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
+| `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |
 
 An agent works with an agent token, valid for one session only:

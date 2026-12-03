@@ -1,12 +1,16 @@
 // Boards for the dashboard (S-7): the caller's boards with their members and how many sessions are
 // blocked, and creating a board from a brief.
 import { randomBytes } from "node:crypto";
+import { type BriefAttachment, saveBrief } from "./briefs";
 import { sql } from "./db";
 
 export type BoardSummary = {
   id: string;
   title: string;
   role: "owner" | "member" | "watcher";
+  build_mode: "approval" | "auto";
+  visibility: "private";
+  draft_state: "none" | "waiting" | "drafting" | "drafted";
   blocked: number;
   sessions: number;
   updated_at: string;
@@ -16,7 +20,7 @@ export type BoardSummary = {
 // Every board the user owns, is a member of or watches, most recently changed first.
 export async function boardsFor(userId: string, onlyId?: string): Promise<BoardSummary[]> {
   const rows = await sql`
-    select b.id, b.title, m.role, b.updated_at,
+    select b.id, b.title, m.role, b.build_mode, b.visibility, b.draft_state, b.updated_at,
       (select count(*)::int from sessions s where s.board_id = b.id and s.state = 'blocked') as blocked,
       (select count(*)::int from sessions s where s.board_id = b.id) as sessions,
       (select coalesce(json_agg(json_build_object('id', u.id, 'login', u.login, 'name', u.name, 'avatar_url', u.avatar_url, 'role', bm.role)
@@ -28,11 +32,13 @@ export async function boardsFor(userId: string, onlyId?: string): Promise<BoardS
   return rows.map((r: any) => ({ ...r, updated_at: new Date(r.updated_at).toISOString() }));
 }
 
-export async function createBoard(ownerId: string, title: string, brief: string) {
+// A new board is private: its creator is its only member (S-8).
+export async function createBoard(ownerId: string, title: string, brief: string, buildMode: "approval" | "auto" = "approval", attachments: BriefAttachment[] = []) {
   const id = `brd_${randomBytes(9).toString("base64url")}`;
   await sql.begin(async (tx) => {
-    await tx`insert into boards (id, title, owner_id, brief) values (${id}, ${title}, ${ownerId}, ${brief})`;
+    await tx`insert into boards (id, title, owner_id, brief, build_mode) values (${id}, ${title}, ${ownerId}, ${brief}, ${buildMode})`;
     await tx`insert into board_members (board_id, user_id, role) values (${id}, ${ownerId}, 'owner')`;
+    await saveBrief(tx as unknown as typeof sql, id, ownerId, brief, attachments);
   });
   return (await boardsFor(ownerId, id))[0]!;
 }

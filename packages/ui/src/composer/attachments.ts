@@ -1,7 +1,9 @@
 // Attachments (S-6 req 2): pasted, dropped or picked files, and pasted links. Pure, so it is unit
 // tested; the composer shows them as thumbnails and sends them with the message.
-export type LinkPreview = { title?: string; description?: string; image?: string; site?: string };
-type FileAttachment = { id: string; name: string; type: string; size: number; file: Blob; preview?: string };
+// board is set when the link points at another Boardwork board.
+export type LinkPreview = { title?: string; description?: string; image?: string; site?: string; board?: string };
+// A file picked or pasted here carries its Blob; one already saved carries its upload id and url.
+type FileAttachment = { id: string; name: string; type: string; size: number; file?: Blob; preview?: string; upload?: string; url?: string };
 export type Attachment =
   | ({ kind: "image" } & FileAttachment)
   | ({ kind: "file" } & FileAttachment)

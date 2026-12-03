@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 process.env.DATABASE_URL ??= "postgres://localhost/boardwork_test";
+// Uploads go to a temporary folder, not the project.
+process.env.BOARDWORK_DATA = join(tmpdir(), `boardwork-test-data-${process.pid}`);
 const { sql } = await import("../server/src/db");
 const { migrate } = await import("../server/src/migrate");
 await sql.unsafe("drop schema public cascade; create schema public;");

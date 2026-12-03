@@ -21,7 +21,7 @@ type Popup = { kind: "mention"; query: string; items: Person[] } | { kind: "emoj
 
 const preview = (f: Blob) => (typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(f) : "");
 
-export function Composer({ surface, people = [], unfurl, onSend, onChange, initial = "", initialAttachments = [], autoFocus }: {
+export function Composer({ surface, people = [], unfurl, onSend, onChange, initial = "", initialAttachments = [], autoFocus, keepAfterSend }: {
   surface: Surface;
   people?: Person[];
   unfurl?: (url: string) => Promise<LinkPreview | null>;
@@ -30,6 +30,8 @@ export function Composer({ surface, people = [], unfurl, onSend, onChange, initi
   initial?: string;
   initialAttachments?: Attachment[];
   autoFocus?: boolean;
+  // Editing something that stays, like a brief: sending saves and keeps the text.
+  keepAfterSend?: boolean;
 }) {
   const cfg = COMPOSER_SURFACES[surface];
   const host = useRef<HTMLDivElement>(null);
@@ -56,7 +58,7 @@ export function Composer({ surface, people = [], unfurl, onSend, onChange, initi
   function remove(id: string) {
     setAttachments((a) => {
       const gone = a.find((x) => x.id === id);
-      if (gone && gone.kind === "image" && gone.preview) URL.revokeObjectURL?.(gone.preview);
+      if (gone && gone.kind === "image" && gone.preview && gone.file) URL.revokeObjectURL?.(gone.preview);
       return a.filter((x) => x.id !== id);
     });
   }
@@ -98,10 +100,12 @@ export function Composer({ surface, people = [], unfurl, onSend, onChange, initi
     setSending(true);
     try {
       await onSend?.(message);
-      editor.current?.set("");
-      setMarkdown("");
-      setAttachments([]);
-      onChange?.("");
+      if (!keepAfterSend) {
+        editor.current?.set("");
+        setMarkdown("");
+        setAttachments([]);
+        onChange?.("");
+      }
     } catch {
       // The surface shows the error; the draft stays so the user can send it again.
     } finally {
@@ -224,15 +228,23 @@ export function Attachments({ items, onRemove }: { items: Attachment[]; onRemove
       {items.map((a) => (
         <li key={a.id} className={`bw-att ${a.kind}`} data-kind={a.kind}>
           {a.kind === "image" ? (
-            <span className="th" style={a.preview ? ({ backgroundImage: `url("${a.preview}")` } as CSSProperties) : undefined} />
+            <span className="th" style={a.preview || a.url ? ({ backgroundImage: `url("${a.preview ?? a.url}")` } as CSSProperties) : undefined} />
           ) : a.kind === "file" ? (
             <span className="th ext">{extOf(a.name)}</span>
+          ) : a.board ? (
+            <span className="th board" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M6 2.5v11M10 2.5v11" /></svg>
+            </span>
           ) : (
             <span className="th link" style={a.image ? ({ backgroundImage: `url("${a.image}")` } as CSSProperties) : undefined}>{!a.image && "↗"}</span>
           )}
           <span className="meta">
-            <span className="nm">{a.kind === "link" ? (a.title ?? a.url) : a.name}</span>
-            <span className="sub">{a.kind === "link" ? (a.description ?? a.site) : formatSize(a.size)}</span>
+            {a.url && !onRemove ? (
+              <a className="nm" href={a.url} target={a.kind === "link" && a.board ? undefined : "_blank"} rel="noreferrer noopener">{a.kind === "link" ? (a.title ?? a.url) : a.name}</a>
+            ) : (
+              <span className="nm">{a.kind === "link" ? (a.title ?? a.url) : a.name}</span>
+            )}
+            <span className="sub">{a.kind === "link" ? (a.board ? "Board" : (a.description ?? a.site)) : formatSize(a.size)}</span>
           </span>
           {onRemove && <button type="button" className="x" aria-label={`Remove ${a.kind === "link" ? a.url : a.name}`} onClick={() => onRemove(a.id)}>×</button>}
         </li>

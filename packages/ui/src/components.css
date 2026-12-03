@@ -9,6 +9,7 @@
   font: inherit; font-size: var(--text-md); font-weight: var(--weight-medium); white-space: nowrap; cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-med) var(--ease);
 }
+a.bw-btn { text-decoration: none; }
 .bw-btn:active:not(:disabled) { transform: scale(var(--press-scale)); }
 .bw-btn:disabled { opacity: 0.5; cursor: default; }
 .bw-btn.primary { background: var(--text); border-color: var(--text); color: var(--on-ink); }
