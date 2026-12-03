@@ -40,6 +40,9 @@ function useMe(): [Me | null | undefined, (m: Me) => void] {
   return [me, setMe];
 }
 
+// S-29: a signed-in user without a personal agent pairs one before the dashboard or a first brief.
+export const needsAgent = (me: Me, path: string) => !me.agent && (path === "/" || path === "/new");
+
 export function App({ path: fixed }: { path?: string }) {
   const path = usePath(fixed);
   const [me, setMe] = useMe();
@@ -67,7 +70,7 @@ export function App({ path: fixed }: { path?: string }) {
   // S-29: pairing a personal agent is the step after sign-in, before the first brief.
   const connect = <ConnectAgentPage me={me} onPaired={(agent) => setMe({ ...me, agent })} />;
   if (path === "/connect-agent") return connect;
-  if (!me.agent && (path === "/" || path === "/new")) return connect;
+  if (needsAgent(me, path)) return connect;
   if (path === "/new") return <NewBoard me={me} />;
   if (path === "/settings/notifications") return <NotificationSettings me={me} />;
   return <Dashboard me={me} />;

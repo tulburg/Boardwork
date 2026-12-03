@@ -5,6 +5,7 @@ import type { Me, PersonalAgent } from "../src/api";
 import { ConnectAgentView } from "../src/pages/ConnectAgent";
 import { DraftingAgent } from "../src/pages/BoardPages";
 import { NewBoard } from "../src/pages/NewBoard";
+import { needsAgent } from "../src/App";
 
 const me: Me = { id: "u1", login: "tolu", name: "Tolu", avatar_url: null, agent: null };
 const agent: PersonalAgent = { name: "Claude Code", connected_at: "2026-12-03T20:00:00.000Z", last_seen_at: null };
@@ -41,4 +42,13 @@ test("the new board page and the board home name the paired agent", () => {
   expect(renderToString(<DraftingAgent boardId="b1" state="drafting" agent={agent} />)).toContain("Claude Code is drafting");
   // Without a paired agent (or on someone else's board) the one-board token is still there.
   expect(renderToString(<DraftingAgent boardId="b1" state="waiting" />)).toContain("Connect a drafting agent");
+});
+
+test("a user signed in without a paired agent lands on the pairing step", () => {
+  expect(needsAgent(me, "/")).toBe(true);
+  expect(needsAgent(me, "/new")).toBe(true);
+  // Shared links and boards they were invited to still open.
+  expect(needsAgent(me, "/share/bwl_x")).toBe(false);
+  expect(needsAgent(me, "/board/b1")).toBe(false);
+  expect(needsAgent({ ...me, agent }, "/new")).toBe(false);
 });
