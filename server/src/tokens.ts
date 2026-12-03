@@ -10,10 +10,19 @@ export function newToken(prefix: "bwu" | "bwa"): string {
   return `${prefix}_${Buffer.from(bytes).toString("base64url")}`;
 }
 
+const idOf = (hash: string) => hash.slice(0, 16);
+
 export async function issueUserToken(userId: string, label = ""): Promise<string> {
-  const raw = newToken("bwu");
-  await sql`insert into tokens (hash, kind, user_id, label) values (${hashToken(raw)}, 'user', ${userId}, ${label})`;
+  const raw = newToken("bwu"), h = hashToken(raw);
+  await sql`insert into tokens (id, hash, kind, user_id, label) values (${idOf(h)}, ${h}, 'user', ${userId}, ${label})`;
   return raw;
+}
+
+// An agent token acts for its author inside one session only. Callers check the author's access first.
+export async function issueAgentToken(userId: string, sessionId: string, label = ""): Promise<{ id: string; token: string }> {
+  const raw = newToken("bwa"), h = hashToken(raw);
+  await sql`insert into tokens (id, hash, kind, user_id, session_id, label) values (${idOf(h)}, ${h}, 'agent', ${userId}, ${sessionId}, ${label})`;
+  return { id: idOf(h), token: raw };
 }
 
 // Resolves a raw token to who it acts as, or null when unknown or revoked.

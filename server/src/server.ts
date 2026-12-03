@@ -2,7 +2,7 @@
 import type { Server } from "bun";
 import { handle } from "./app";
 import { addPublisher } from "./events";
-import { handlers, upgrade, type Conn } from "./realtime";
+import { handlers, isSecure, upgrade, type Conn } from "./realtime";
 
 export type Options = { port?: number; tls?: { cert: string; key: string }; allowInsecure?: boolean };
 
@@ -12,7 +12,10 @@ export function createServer(o: Options = {}): Server<Conn> {
     port: o.port ?? 0,
     tls: o.tls,
     async fetch(req, srv) {
-      if (new URL(req.url).pathname === "/ws") return upgrade(req, srv, !!o.allowInsecure);
+      const path = new URL(req.url).pathname;
+      if (path === "/ws") return upgrade(req, srv, !!o.allowInsecure);
+      // Everything but the health check is TLS only.
+      if (path !== "/health" && !o.allowInsecure && !isSecure(req, srv)) return new Response("Use https", { status: 426 });
       return handle(req);
     },
     websocket: handlers(() => server),

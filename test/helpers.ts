@@ -56,3 +56,14 @@ export function connect(url: string, token?: string): Promise<Client> {
     });
   });
 }
+
+// Calls the server over https with a token (Bearer) or a cookie header.
+export async function api(base: string, path: string, o: { method?: string; token?: string; body?: unknown; headers?: Record<string, string> } = {}) {
+  const headers: Record<string, string> = { ...(o.headers ?? {}) };
+  if (o.token) headers.authorization = `Bearer ${o.token}`;
+  if (o.body !== undefined) headers["content-type"] = "application/json";
+  const res = await fetch(`${base}${path}`, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body), redirect: "manual", tls: { rejectUnauthorized: false } } as any);
+  const text = await res.text();
+  let data: any = text; try { data = JSON.parse(text); } catch {}
+  return { status: res.status, data, headers: res.headers };
+}

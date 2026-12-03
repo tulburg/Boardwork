@@ -1,8 +1,36 @@
-// The Boardwork server. Routes are added by later specs; for now it answers a health check.
-export function handle(req: Request): Response {
-  const url = new URL(req.url);
-  if (req.method === "GET" && url.pathname === "/health") {
-    return Response.json({ ok: true, name: "boardwork" });
+// HTTP routes. Every /api request is checked against its caller's token.
+import { sql } from "./db";
+import { caller, err, json } from "./http";
+import * as auth from "./routes/auth";
+import * as sessions from "./routes/sessions";
+import * as tokens from "./routes/tokens";
+import type { Principal } from "./tokens";
+
+type Handler = (req: Request, params: string[], p: Principal) => Promise<Response> | Response;
+const api: [string, RegExp, Handler][] = [
+  ["GET", /^\/api\/me$/, async (_r, _a, p) => {
+    const [u] = await sql`select id, login, name, avatar_url from users where id = ${p.userId}`;
+    return json({ user: u, kind: p.kind, session_id: p.kind === "agent" ? p.sessionId : null });
+  }],
+  ["POST", /^\/api\/agent-tokens$/, (r, _a, p) => tokens.create(r, p)],
+  ["GET", /^\/api\/tokens$/, (_r, _a, p) => tokens.list(p)],
+  ["DELETE", /^\/api\/tokens\/([\w-]+)$/, (_r, [id], p) => tokens.revoke(id, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
+];
+
+export const routes = api;
+
+export async function handle(req: Request): Promise<Response> {
+  const { pathname } = new URL(req.url);
+  if (req.method === "GET" && pathname === "/health") return json({ ok: true, name: "boardwork" });
+  if (req.method === "GET" && pathname === "/auth/github") return auth.start();
+  if (req.method === "GET" && pathname === "/auth/github/callback") return auth.callback(req);
+  for (const [method, re, h] of api) {
+    const m = pathname.match(re);
+    if (!m || req.method !== method) continue;
+    const p = await caller(req);
+    if (!p) return err(401, "sign in or send a valid token");
+    return h(req, m.slice(1), p);
   }
   return new Response("Not found", { status: 404 });
 }

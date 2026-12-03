@@ -41,6 +41,24 @@ bun test
 bun run typecheck
 ```
 
+## Sign-in and tokens
+
+Users sign in with GitHub. Create an OAuth app at github.com/settings/developers with the
+callback `https://<server>/auth/github/callback`, then set `GITHUB_CLIENT_ID`,
+`GITHUB_CLIENT_SECRET`, `PUBLIC_URL` (the server's URL) and `WEB_URL` (where to land after sign-in).
+Signing in sets an HttpOnly, Secure `bw_token` cookie.
+
+An agent works with an agent token, valid for one session only:
+
+| Call | What it does |
+| --- | --- |
+| `POST /api/agent-tokens { "session_id": "..." }` | issues a token for a session you can act in |
+| `GET /api/tokens` | lists the agent tokens issued from your account |
+| `DELETE /api/tokens/<id>` | revokes one |
+
+An agent token never does more than its author: it stops working when the session completes, or
+when its author is removed from the board or made a watcher.
+
 ## Realtime
 
 Clients connect to `/ws` over TLS (wss) with a token, sent as an `Authorization: Bearer` header
