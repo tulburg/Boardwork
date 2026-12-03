@@ -5,12 +5,16 @@ import { emit } from "./events";
 export const STATES = ["pending", "queued", "active", "blocked", "completed"] as const;
 export type State = (typeof STATES)[number];
 
+// Every change is logged with the state before and who made it (S-12).
 export async function setState(sessionId: string, state: State, actor: string) {
+  const [before] = await sql`select state from sessions where id = ${sessionId}`;
+  const from = before?.state as string | undefined;
   // Build starts the first time a session goes active; from then on its spec keeps versions (S-13).
   const [s] = await sql`update sessions set state = ${state}, started_at = coalesce(started_at, case when ${state} = 'active' then now() end)
                         where id = ${sessionId} returning id, board_id, state`;
   if (!s) return null;
   await sql`update boards set updated_at = now() where id = ${s.board_id}`;
+  if (from !== state) await sql`insert into session_state_log (session_id, from_state, to_state, actor) values (${sessionId}, ${from ?? state}, ${state}, ${actor})`;
   const data = { session: s.id, state: s.state };
   await emit(`session:${s.id}`, "session.state", actor, data);
   await emit(`board:${s.board_id}`, "session.state", actor, data);

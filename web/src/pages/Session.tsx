@@ -8,6 +8,7 @@ import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersio
 import { appLink, inDesktop } from "../desktop";
 import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
+import { DetailsTab, doApprove, doMove, StateControls } from "./SessionDetails";
 import { messageOff, PrivacyBadge, SessionSharing } from "./SessionSharing";
 import { TimelineTab } from "./Timeline";
 import { Topbar } from "./Topbar";
@@ -26,7 +27,7 @@ export function WatchersStack({ watchers }: { watchers: Watcher[] }) {
   );
 }
 
-export function SessionHead({ session, children, onShare, onWatch }: { session: SessionSummary; children?: React.ReactNode; onShare?: () => void; onWatch?: (on: boolean) => void }) {
+export function SessionHead({ session, children, onShare, onWatch, controls }: { session: SessionSummary; children?: React.ReactNode; onShare?: () => void; onWatch?: (on: boolean) => void; controls?: React.ReactNode }) {
   return (
     <div className="board-head session-head">
       <div className="crumbs">
@@ -38,10 +39,13 @@ export function SessionHead({ session, children, onShare, onWatch }: { session: 
         <Pill state={session.state} />
         {session.kind === "design" && <Pill state="design">Design</Pill>}
         {session.privacy && <PrivacyBadge privacy={session.privacy} from={session.privacy_from ?? "system"} />}
+        {controls}
         <span className="sp" />
+        <span className="head-right">
         <WatchersStack watchers={session.watchers ?? []} />
         {onWatch && session.can_watch && <Button size="sm" variant={session.watching ? "ghost" : undefined} aria-pressed={!!session.watching} onClick={() => onWatch(!session.watching)}>{session.watching ? "Unwatch" : "Watch"}</Button>}
         {onShare && session.access === "write" && <Button size="sm" onClick={onShare}>{session.can_manage ? "Share" : "Privacy"}</Button>}
+        </span>
       </div>
       {children}
     </div>
@@ -123,7 +127,7 @@ export function SpecEditor({ spec, started, onSave, onCancel }: { spec: Spec; st
   );
 }
 
-export type SessionTab = "timeline" | "spec" | "context";
+export type SessionTab = "timeline" | "spec" | "context" | "details";
 
 // context.md as the session keeps it, refreshed whenever the session records something.
 export function ContextView({ markdown, entries }: { markdown: string; entries: number }) {
@@ -162,12 +166,13 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
   const load = () => getSpec(id).then(setData, (e) => setError(e.message));
+  const refresh = () => (setError(""), getSession(id).then(setSession, () => {}));
   useEffect(() => {
     getSession(id).then(setSession, (e) => setError(e.message));
     load();
     const rt = realtime((e) => {
       if (e.type === "session.spec") load();
-      if (e.type === "session.state" || e.type === "session.privacy") getSession(id).then(setSession, () => {});
+      if (e.type === "session.state" || e.type === "session.privacy" || e.type === "session.updated") getSession(id).then(setSession, () => {});
       if (e.type === "session.watchers") setSession((s) => (s ? { ...s, watchers: e.data.watchers, watching: e.data.watchers.some((w: Watcher) => w.id === me?.id) } : s));
     });
     rt.join(`session:${id}`);
@@ -184,14 +189,19 @@ export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: 
   return (
     <div className="app" data-route={`session/${id}`}>
       {top}
-      <SessionHead session={session} onShare={() => setSharing(true)} onWatch={(on) => {
+      <SessionHead session={session} onShare={() => setSharing(true)}
+        controls={<StateControls session={session} me={me}
+          onMove={(to) => doMove(id, to).then(refresh, (e) => setError(e.message))}
+          onApprove={(on) => doApprove(id, on).then(setSession, (e) => setError(e.message))} />}
+        onWatch={(on) => {
         setSession((s) => (s ? { ...s, watching: on } : s));
         watchSession(id, on).then((r) => setSession((s) => (s ? { ...s, watching: r.watching, watchers: r.watchers } : s)), (e) => setError(e.message));
       }}>
-        <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }]} />
+        <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }, { id: "details", label: "Details" }]} />
       </SessionHead>
       <main className="board-body">
-        {tab === "timeline" ? <TimelineTab id={id} access={session.access} off={messageOff(session)} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
+        {error && session && <p className="bw-field-err">{error}</p>}
+        {tab === "details" ? <DetailsTab session={session} onChanged={refresh} /> : tab === "timeline" ? <TimelineTab id={id} access={session.access} off={messageOff(session)} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
           <section className="brief-main">
             <div className="brief-bar">
               <span className="bw-mono">spec.md</span>

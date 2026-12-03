@@ -1,8 +1,8 @@
 // A board's pages (S-8): its home (the board view comes with S-15), its brief with versions, and
 // its settings. They share a header with the board's title and tabs.
-import { Attachments, Button, Composer, Empty, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
+import { Attachments, Button, Composer, Empty, Input, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type BoardMode, type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, getBoard, getBoardSessions, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
+import { type BoardMode, type BoardSession, type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, createBoardSession, getBoard, getBoardSessions, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
 import { appLink, inDesktop } from "../desktop";
 import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
@@ -86,17 +86,42 @@ export function SessionList({ sessions }: { sessions: BoardSession[] }) {
   );
 }
 
+// S-12: a new session from its title and why it needs doing.
+export function NewSession({ onCreate }: { onCreate: (f: { title: string; description: string }) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState("");
+  if (!open) return <div className="new-session-bar"><Button size="sm" onClick={() => setOpen(true)}>New session</Button></div>;
+  return (
+    <form className="new-session" onSubmit={async (e) => {
+      e.preventDefault();
+      setError("");
+      try { await onCreate({ title, description }); setOpen(false); setTitle(""); setDescription(""); } catch (x) { setError((x as Error).message); }
+    }}>
+      <Input placeholder="A clear, complete title" aria-label="Session title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+      <textarea className="bw-input" placeholder="Why it needs doing" aria-label="Why it needs doing" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+      <div className="row">
+        <Button type="submit" variant="primary" size="sm" disabled={title.trim().length < 3}>Create session</Button>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+        {error && <span className="bw-field-err">{error}</span>}
+      </div>
+    </form>
+  );
+}
+
 function BoardHome({ board }: { board: BoardSummary }) {
   const [sessions, setSessions] = useState<BoardSession[] | null>(null);
   useEffect(() => {
     const load = () => getBoardSessions(board.id).then(setSessions, () => setSessions([]));
     load();
-    const rt = realtime((e) => { if (e.type === "session.state") load(); });
+    const rt = realtime((e) => { if (e.type === "session.state" || e.type === "session.updated") load(); });
     rt.join(`board:${board.id}`);
     return () => rt.close();
   }, [board.id]);
   return (
     <div data-route={`board/${board.id}`}>
+      {board.role !== "watcher" && <NewSession onCreate={async (f) => { const s = await createBoardSession(board.id, f); navigate(`/session/${s.id}/details`); }} />}
       {!sessions ? <Spinner /> : sessions.length ? <SessionList sessions={sessions} /> : (
         <Empty title={board.draft_state === "waiting" ? "Waiting for an agent to draft this board's sessions" : "No sessions yet"}>The brief and settings are in the tabs above.</Empty>
       )}

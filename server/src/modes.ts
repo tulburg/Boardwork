@@ -27,5 +27,7 @@ export function modeRefuses(mode: Mode, kind: Kind, from: string, to: string): s
 export async function setMode(boardId: string, mode: Mode, actor: string) {
   const [b] = await sql`update boards set mode = ${mode}, updated_at = now() where id = ${boardId} returning id, mode`;
   if (b) await emit(`board:${boardId}`, "board.mode", actor, { mode });
+  // Ready for build: assigned sessions on auto boards queue for their assignees' agents (S-12, D-6).
+  if (b && mode === "build") await (await import("./lifecycle")).autoQueue(boardId);
   return b;
 }

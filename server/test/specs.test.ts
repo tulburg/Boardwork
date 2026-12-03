@@ -17,7 +17,7 @@ const SPEC = "# Sign-in\n\n## Requirements\n1. GitHub sign-in.\n2. Tokens are ha
 const edit = (s: string, token: string, b: object) => api(base, `/api/sessions/${s}/spec`, { method: "PUT", token, body: b });
 const build = async (s: string, token: string) => {
   await sql`update boards set mode = 'build' where id = (select board_id from sessions where id = ${s})`;
-  expect((await api(base, `/api/sessions/${s}/state`, { method: "POST", token, body: { state: "active" } })).status).toBe(200);
+  for (const state of ["queued", "active"]) expect((await api(base, `/api/sessions/${s}/state`, { method: "POST", token, body: { state } })).status).toBe(200);
 };
 
 describe("session spec.md", () => {

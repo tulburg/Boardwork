@@ -71,6 +71,13 @@ const api: [string, RegExp, Handler][] = [
   ["DELETE", /^\/api\/sessions\/([\w-]+)\/watch$/, (_r, [id], p) => watchers.unwatch(id!, p)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/watchers$/, (_r, [id], p) => watchers.list(id!, p)],
   ["GET", /^\/api\/me\/watching$/, (_r, _a, p) => watchers.workspace(p)],
+  ["POST", /^\/api\/boards\/([\w-]+)\/sessions$/, (r, [id], p) => sessions.create(r, id!, p)],
+  ["PATCH", /^\/api\/sessions\/([\w-]+)$/, (r, [id], p) => sessions.update(r, id!, p)],
+  ["PUT", /^\/api\/sessions\/([\w-]+)\/dependencies\/([\w-]+)$/, (_r, [id, o], p) => sessions.depend(id!, o!, true, p)],
+  ["DELETE", /^\/api\/sessions\/([\w-]+)\/dependencies\/([\w-]+)$/, (_r, [id, o], p) => sessions.depend(id!, o!, false, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, true)],
+  ["DELETE", /^\/api\/sessions\/([\w-]+)\/approve$/, (_r, [id], p) => sessions.approveRoute(id!, p, false)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/states$/, (_r, [id], p) => sessions.states(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];
 

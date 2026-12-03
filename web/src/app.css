@@ -92,6 +92,7 @@
 .session-head .crumbs { display: flex; align-items: center; gap: var(--space-3); }
 .session-head .crumb { font-size: var(--text-sm); color: var(--muted); text-decoration: none; }
 .session-head .board-title .sp { flex: 1; }
+.session-head .head-right { display: inline-flex; align-items: center; gap: var(--space-4); white-space: nowrap; }
 .session-head .author { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-2); }
 .watchers { display: inline-flex; align-items: center; gap: var(--space-2); }
 .workspace { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-8); }
@@ -127,6 +128,25 @@
 .permits button:disabled { cursor: default; opacity: 0.7; }
 @media (hover: hover) { .permits button:not(:disabled):hover { background: var(--inset); } }
 .join-card .bw-btn.ghost { margin-top: var(--space-2); }
+.state-controls { display: inline-flex; gap: var(--space-2); margin-left: var(--space-2); }
+.details { display: flex; flex-direction: column; gap: var(--space-6); max-width: 720px; }
+.details section { display: flex; flex-direction: column; gap: var(--space-2); }
+.details h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-strong); color: var(--text); }
+.details .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.details .facts > div { display: flex; flex-direction: column; gap: var(--space-1); }
+.details .facts .k { font-size: var(--text-sm); color: var(--muted); }
+.details .refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.details .refs li { display: flex; align-items: center; gap: var(--space-2); }
+.details .ref { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); text-decoration: none; }
+.details .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); }
+.details .history li { display: flex; align-items: center; gap: var(--space-2); }
+.details .history .arr, .details .history .when { color: var(--muted); }
+.details .history .by { color: var(--text-2); }
+.details select.bw-input { width: auto; max-width: 100%; }
+.new-session-bar { margin-bottom: var(--space-4); }
+.new-session { display: flex; flex-direction: column; gap: var(--space-2); max-width: 720px; margin-bottom: var(--space-6); }
+.new-session textarea { height: auto; padding: var(--space-2) var(--space-3); resize: vertical; font: inherit; }
+.new-session .row { display: flex; gap: var(--space-2); align-items: center; }
 .timeline-page { display: flex; flex-direction: column; gap: var(--space-6); max-width: 720px; }
 .context-view { max-width: 720px; }
 .spec-versions .why { grid-column: 2; color: var(--text-2); font-size: var(--text-sm); }

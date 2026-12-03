@@ -2,6 +2,7 @@ import { boardAccess } from "../access";
 import { boardsFor, createBoard, titleFromBrief } from "../boards";
 import { briefOf, checkAttachments, handOff, saveBrief, versionsOf } from "../briefs";
 import { config } from "../config";
+import { autoQueue } from "../lifecycle";
 import { sql } from "../db";
 import { emit } from "../events";
 import { body, err, json } from "../http";
@@ -82,6 +83,7 @@ export async function changeSettings(req: Request, id: string, p: Principal) {
   const [s] = await sql`update boards set build_mode = ${build_mode}, session_privacy = ${session_privacy}, updated_at = now() where id = ${id}
                         returning build_mode, visibility, draft_state, session_privacy`;
   await emit(`board:${id}`, "board.settings", p.userId, { build_mode, session_privacy });
+  if (build_mode === "auto") await autoQueue(id);
   return json({ settings: { ...s, system_session_privacy: config.sessionPrivacy } });
 }
 

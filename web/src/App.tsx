@@ -45,7 +45,7 @@ export function App({ path: fixed }: { path?: string }) {
   if (me === null || path === "/signin") return <SignIn back={join || share ? path : undefined} />;
   if (join) return <JoinPage me={me} token={join[1]!} />;
   if (share) return <SharePage me={me} token={share[1]!} />;
-  const sp = /^\/session\/([\w-]+)(?:\/(spec|context))?\/?$/.exec(path);
+  const sp = /^\/session\/([\w-]+)(?:\/(spec|context|details))?\/?$/.exec(path);
   if (sp) return <SessionPage me={me} id={sp[1]!} tab={(sp[2] as SessionTab | undefined) ?? "timeline"} />;
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;
   if (path === "/new") return <NewBoard me={me} />;

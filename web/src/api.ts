@@ -108,6 +108,9 @@ export type SessionSummary = {
   started_at: string | null; created_at: string; board_id: string; board_title: string; author: string; author_name: string | null; author_avatar: string | null; access: "read" | "write";
   privacy?: Privacy; privacy_from?: "session" | "board" | "system"; can_message?: boolean; can_manage?: boolean;
   watchers?: Watcher[]; watching?: boolean; can_watch?: boolean;
+  assignee_id?: string | null; assignee?: string | null; assignee_name?: string | null; assignee_avatar?: string | null; approved_by?: string | null;
+  build_mode?: BuildMode; board_mode?: BoardMode; moves?: SessionSummary["state"][];
+  parent?: SessionLinkRef | null; children?: SessionLinkRef[]; depends_on?: SessionLinkRef[]; needed_by?: SessionLinkRef[];
 };
 export type SpecReason = "draft" | "redirect" | "update";
 export type Spec = { version: number; markdown: string; reason: SpecReason; note: string; by_agent: boolean; created_at: string; author: string };
@@ -159,3 +162,15 @@ export type Watcher = { id: string; login: string; name: string | null; avatar_u
 export type Watched = { id: string; title: string; state: SessionSummary["state"]; board_id: string; board_title: string; watched_at: string };
 export const watchSession = (id: string, on: boolean) => call<{ watching: boolean; watchers: Watcher[] }>(`/api/sessions/${id}/watch`, { method: on ? "PUT" : "DELETE" });
 export const getWorkspace = () => call<{ sessions: Watched[] }>("/api/me/watching").then((d) => d.sessions);
+
+// The session lifecycle (S-12).
+export type SessionLinkRef = { id: string; title: string; state: SessionSummary["state"] };
+export type StateChange = { from_state: string; to_state: string; actor: string; at: string; login: string | null };
+export const moveSession = (id: string, state: SessionSummary["state"]) => call(`/api/sessions/${id}/state`, { method: "POST", body: JSON.stringify({ state }) });
+export const createBoardSession = (boardId: string, f: { title: string; description?: string; kind?: "design" | "code" }) =>
+  call<{ session: { id: string } }>(`/api/boards/${boardId}/sessions`, { method: "POST", body: JSON.stringify(f) }).then((d) => d.session);
+export const updateSession = (id: string, f: { title?: string; description?: string; assignee?: string | null; parent?: string | null }) =>
+  call<{ session: SessionSummary }>(`/api/sessions/${id}`, { method: "PATCH", body: JSON.stringify(f) }).then((d) => d.session);
+export const setDependency = (id: string, other: string, on: boolean) => call(`/api/sessions/${id}/dependencies/${other}`, { method: on ? "PUT" : "DELETE" });
+export const approveSession = (id: string, on: boolean) => call<{ session: SessionSummary }>(`/api/sessions/${id}/approve`, { method: on ? "POST" : "DELETE" }).then((d) => d.session);
+export const getStates = (id: string) => call<{ states: StateChange[] }>(`/api/sessions/${id}/states`).then((d) => d.states);

@@ -114,6 +114,12 @@ cookie only from the web app's origin (`WEB_URL`).
 | `GET /api/sessions/<id>/questions` | The session's questions, each with `can_answer` for the caller |
 | `POST /api/questions/<id>/answer` | `{ answer }`. Decision questions need access to the session; other blockers are open to every viewer. The answer goes on the timeline and into context.md; answering the last open question returns the session to its previous state |
 | `GET /api/boards/<id>/sessions` | The board's sessions, blocked first, with open question counts |
+| `POST /api/boards/<id>/sessions` | `{ title, description?, kind?, assignee?, parent? }` creates a pending session. Members, and an agent on its own board |
+| `PATCH /api/sessions/<id>` | `{ title?, description?, assignee?, parent? }`. The assignee must be on the board; a parent cannot make a loop. Changing the assignee clears the approval |
+| `POST /api/sessions/<id>/state` | `{ state }`. Allowed moves: pending to queued; queued to active or pending; active to blocked or completed; blocked to active; completed to active or queued. Other moves, and moves the board's mode refuses, answer 409 |
+| `PUT`, `DELETE /api/sessions/<id>/dependencies/<other>` | Marks or clears that the session depends on another on the same board. Loops answer 409 |
+| `POST`, `DELETE /api/sessions/<id>/approve` | On boards with `build_mode: approval`, approves a pending session for your agent, which may then queue it. On `auto` boards in build mode, the assignee's agent queues assigned sessions itself |
+| `GET /api/sessions/<id>/states` | Every state change: from, to, who (person or agent) and when |
 | `GET`, `PUT /api/sessions/<id>/privacy` | `{ privacy }`: `unrestricted` (any board member talks to the agent), `restricted` (only permitted members, the author and the board's owner) or `null` (the board's rule, else the system rule `BOARDWORK_SESSION_PRIVACY`). The author or the board's owner changes it until the session is completed |
 | `PUT /api/sessions/<id>/permits` | `{ user_ids }`: the members permitted in a restricted session |
 | `GET`, `POST /api/sessions/<id>/links`, `DELETE .../links/<link>` | Session share links, `{ access: "view" \| "talk" }`. A link opens only that session, at `/share/<token>` or `boardwork://share/<token>` |
