@@ -294,3 +294,52 @@ a.bw-btn { text-decoration: none; }
   border-radius: var(--radius-full); background: var(--amber); color: #1c1407;
   font-family: var(--font-mono); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1;
 }
+
+/* Timeline events (S-16), ported from Spill's .ev: a who pill, then a line and a detail. Each entry
+   kind has its own treatment; a message with the agent's reply is the one major event. */
+.bw-tl { display: flex; flex-direction: column; gap: var(--space-3); }
+.bw-ev { display: flex; gap: 10px; font-size: 13px; line-height: 19px; }
+.bw-ev .who { flex-shrink: 0; height: 18px; padding: 0 6px; border-radius: 9px; font-size: 11px; line-height: 18px; font-weight: 500; background: var(--inset); color: var(--text-2); }
+.bw-ev .who.agent { background: var(--indigo-bg); color: var(--indigo-text); }
+.bw-ev .who.user { background: var(--red-fill); color: var(--red-text); }
+.bw-ev .body { min-width: 0; flex: 1; }
+.bw-ev .line { display: flex; gap: 8px; align-items: baseline; }
+.bw-ev .line b { font-weight: 500; color: var(--text); }
+.bw-ev .line .tot { margin-left: auto; color: var(--muted); flex-shrink: 0; font-size: 12px; }
+.bw-ev .d { color: var(--text-2); overflow-wrap: anywhere; }
+.bw-ev .d .bw-markdown { font-size: 13px; }
+/* Routine: steps are one quiet line with a tick. */
+.bw-ev.step { color: var(--muted); }
+.bw-ev.step .tick { width: 14px; height: 14px; margin-top: 2px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid var(--line); }
+.bw-ev.step .tick.done { border-color: var(--green); background: var(--green); box-shadow: inset 0 0 0 2px var(--card); }
+.bw-ev.step .d { color: var(--muted); }
+/* Todos: a checklist. */
+.bw-ev.todo ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.bw-ev.todo li { display: flex; gap: 8px; align-items: center; color: var(--text-2); }
+.bw-ev.todo li.done { color: var(--muted); text-decoration: line-through; }
+.bw-ev.todo li .box { width: 12px; height: 12px; border: 1.5px solid var(--line); border-radius: 3px; flex-shrink: 0; }
+.bw-ev.todo li.done .box { background: var(--text-2); border-color: var(--text-2); }
+/* Reports: the agent's write-up, on a card. */
+.bw-ev.report .body { padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
+/* Decisions and answered questions: a left rule in the state color. */
+.bw-ev.decision .body { padding-left: var(--space-3); border-left: 2px solid var(--text); }
+.bw-ev.question .body { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--amber-bg); border: 1px solid var(--amber-line); }
+.bw-ev.question .answer { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--amber-line); color: var(--text); }
+.bw-ev.question .answer .by { color: var(--amber-text); font-size: 12px; }
+.bw-ev.question.open .body { border-style: dashed; }
+/* Agent comments: a small aside. */
+.bw-ev.comment .d { font-style: italic; }
+/* Design decision prompts: a teal band with a link to the design. */
+.bw-ev.design .body { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--teal-bg); border: 1px solid var(--teal-soft); }
+.bw-ev.design .lbl { font-size: 11px; font-weight: 600; color: var(--teal-text); }
+.bw-ev.design .d { flex: 1; }
+/* A user message is a major event: the sender, the message and the agent's reply, together. */
+.bw-msg { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-lg, 12px); background: var(--card); box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.06)); overflow: hidden; }
+.bw-msg .from, .bw-msg .reply { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.bw-msg .from .text { color: var(--text); font-size: 14px; line-height: 21px; }
+.bw-msg .meta { display: flex; gap: var(--space-2); align-items: baseline; font-size: 12px; color: var(--muted); }
+.bw-msg .meta b { color: var(--text); font-weight: 600; font-size: 13px; }
+.bw-msg .reply { background: var(--inset); border-top: 1px solid var(--border); }
+.bw-msg .reply .text { color: var(--text-2); }
+.bw-msg .reply.waiting .text { color: var(--muted); }
+.bw-msg .col { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; overflow-wrap: anywhere; }

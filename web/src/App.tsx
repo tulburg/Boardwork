@@ -8,7 +8,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { BoardPage, type BoardTab } from "./pages/BoardPages";
 import { NewBoard } from "./pages/NewBoard";
 import { JoinPage } from "./pages/Sharing";
-import { SessionPage } from "./pages/Session";
+import { SessionPage, type SessionTab } from "./pages/Session";
 import { SignIn } from "./pages/SignIn";
 import { Reference } from "./Reference";
 
@@ -42,8 +42,8 @@ export function App({ path: fixed }: { path?: string }) {
   const join = /^\/join\/([\w-]+)\/?$/.exec(path);
   if (me === null || path === "/signin") return <SignIn back={join ? path : undefined} />;
   if (join) return <JoinPage me={me} token={join[1]!} />;
-  const sp = /^\/session\/([\w-]+)(?:\/(context))?\/?$/.exec(path);
-  if (sp) return <SessionPage me={me} id={sp[1]!} tab={sp[2] === "context" ? "context" : "spec"} />;
+  const sp = /^\/session\/([\w-]+)(?:\/(spec|context))?\/?$/.exec(path);
+  if (sp) return <SessionPage me={me} id={sp[1]!} tab={(sp[2] as SessionTab | undefined) ?? "timeline"} />;
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;
   if (path === "/new") return <NewBoard me={me} />;
   return <Dashboard me={me} />;

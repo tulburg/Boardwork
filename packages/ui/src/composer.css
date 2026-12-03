@@ -104,5 +104,5 @@
 .bw-emoji-grid button { height: 32px; border: 0; border-radius: var(--radius-sm); background: none; font-size: 18px; cursor: pointer; }
 @media (hover: hover) { .bw-emoji-grid button:hover { background: var(--inset); } }
 
-.bw-markdown { max-height: none; overflow: visible; padding: 0; }
+.bw-markdown { max-height: none; min-height: 0; overflow: visible; padding: 0; }
 .bw-markdown .bl.ol::before { content: attr(data-n) "."; }

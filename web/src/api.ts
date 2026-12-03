@@ -120,3 +120,13 @@ export const compareSpec = (id: string, from: number, to: number) => call<SpecDi
 // A session's context.md (S-14).
 export type ContextEntry = { id: string; kind: "file" | "decision" | "document" | "output" | "state"; text: string; ref: string; actor: string; created_at: string };
 export const getContext = (id: string) => call<{ markdown: string; entries: ContextEntry[] }>(`/api/sessions/${id}/context`);
+
+// A session's timeline (S-16).
+export type TimelineEntry = {
+  id: string; kind: "report" | "step" | "todo" | "decision" | "question" | "comment" | "message" | "reply" | "design";
+  body: string; data: any; created_at: string; reply_to?: string | null; reply?: TimelineEntry | null;
+  who: { id: string; login: string; name: string | null; avatar_url: string | null; agent: boolean };
+};
+export const getTimeline = (id: string) => call<{ entries: TimelineEntry[] }>(`/api/sessions/${id}/timeline`).then((d) => d.entries);
+export const postMessage = (id: string, body: string) =>
+  call<{ entry: TimelineEntry }>(`/api/sessions/${id}/timeline`, { method: "POST", body: JSON.stringify({ kind: "message", body }) }).then((d) => d.entry);

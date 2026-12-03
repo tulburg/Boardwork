@@ -6,6 +6,7 @@ import * as boards from "./routes/boards";
 import * as context from "./routes/context";
 import * as sessions from "./routes/sessions";
 import * as sharing from "./routes/sharing";
+import * as timeline from "./routes/timeline";
 import * as tokens from "./routes/tokens";
 import * as uploads from "./routes/uploads";
 import { unfurl } from "./routes/unfurl";
@@ -49,6 +50,8 @@ const api: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/sessions\/([\w-]+)\/context$/, (_r, [id], p) => context.read(id!, p)],
   ["GET", /^\/api\/sessions\/([\w-]+)\/context\.md$/, (_r, [id], p) => context.readMarkdown(id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/context$/, (r, [id], p) => context.add(r, id!, p)],
+  ["GET", /^\/api\/sessions\/([\w-]+)\/timeline$/, (_r, [id], p) => timeline.list(id!, p)],
+  ["POST", /^\/api\/sessions\/([\w-]+)\/timeline$/, (r, [id], p) => timeline.add(r, id!, p)],
   ["POST", /^\/api\/sessions\/([\w-]+)\/state$/, (r, [id], p) => sessions.changeState(r, id, p)],
 ];
 

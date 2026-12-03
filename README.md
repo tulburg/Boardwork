@@ -108,6 +108,8 @@ cookie only from the web app's origin (`WEB_URL`).
 | `GET /api/sessions/<id>/spec/diff?from=1&to=2` | A line diff between two versions |
 | `POST /api/sessions/<id>/context` | `{ kind, text, ref? }` records a `file` edited (ref: its path), `decision`, attached `document`, `output` file or `state` note. Members and the session's agent |
 | `GET /api/sessions/<id>/context`, `/context.md` | The session's context.md: files edited, decisions, attached documents, output files, current state. An agent working another session can read it once the session is completed, on a board its author can open |
+| `GET /api/sessions/<id>/timeline` | Everything that happened in the session, in order. Each message carries the agent's first reply as `reply` |
+| `POST /api/sessions/<id>/timeline` | `{ kind, body, data?, reply_to? }`. People post `message`; the session's agent posts `report`, `step` (`data.done`), `todo` (`data.items`), `decision`, `question` (`data.answer`, `answered_by`), `comment`, `design` (`data.url`, an http(s) link to the design) and `reply` (`reply_to` a message) |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |

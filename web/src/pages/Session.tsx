@@ -1,5 +1,6 @@
 // A session's page. It shows the session's spec.md (S-13): the current text, every version with
-// who changed it and why, editing, and a diff between any two versions; and its context.md (S-14). The timeline (S-16)
+// who changed it and why, editing, and a diff between any two versions; its context.md (S-14);
+// and its timeline (S-16), the default view. The timeline (S-16)
 // and the session window (S-15) build on this page.
 import { Avatar, Button, Composer, Empty, Input, Markdown, Pill, Segmented, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
@@ -7,6 +8,7 @@ import { type Me, type SessionSummary, type Spec, type SpecDiff, type SpecVersio
 import { appLink, inDesktop } from "../desktop";
 import { linkClick, navigate } from "../nav";
 import { realtime } from "../realtime";
+import { TimelineTab } from "./Timeline";
 import { Topbar } from "./Topbar";
 
 const REASON_LABEL = { draft: "Draft", redirect: "Redirect", update: "Update" } as const;
@@ -103,7 +105,7 @@ export function SpecEditor({ spec, started, onSave, onCancel }: { spec: Spec; st
   );
 }
 
-export type SessionTab = "spec" | "context";
+export type SessionTab = "timeline" | "spec" | "context";
 
 // context.md as the session keeps it, refreshed whenever the session records something.
 export function ContextView({ markdown, entries }: { markdown: string; entries: number }) {
@@ -132,7 +134,7 @@ function ContextTab({ id }: { id: string }) {
   return c ? <ContextView markdown={c.markdown} entries={c.entries.length} /> : <Spinner />;
 }
 
-export function SessionPage({ me, id, tab = "spec" }: { me?: Me | null; id: string; tab?: SessionTab }) {
+export function SessionPage({ me, id, tab = "timeline" }: { me?: Me | null; id: string; tab?: SessionTab }) {
   const [session, setSession] = useState<SessionSummary | null>(null);
   const [data, setData] = useState<{ spec: Spec; versions: SpecVersion[] } | null>(null);
   const [old, setOld] = useState<Spec | null>(null);
@@ -163,10 +165,10 @@ export function SessionPage({ me, id, tab = "spec" }: { me?: Me | null; id: stri
     <div className="app" data-route={`session/${id}`}>
       {top}
       <SessionHead session={session}>
-        <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "spec" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "spec", label: "Spec" }, { id: "context", label: "Context" }]} />
+        <Tabs<SessionTab> value={tab} onChange={(t) => navigate(t === "timeline" ? `/session/${id}` : `/session/${id}/${t}`)} tabs={[{ id: "timeline", label: "Timeline" }, { id: "spec", label: "Spec" }, { id: "context", label: "Context" }]} />
       </SessionHead>
       <main className="board-body">
-        {tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
+        {tab === "timeline" ? <TimelineTab id={id} canPost={session.access === "write"} /> : tab === "context" ? <ContextTab id={id} /> : <div className="brief-page">
           <section className="brief-main">
             <div className="brief-bar">
               <span className="bw-mono">spec.md</span>
