@@ -206,6 +206,8 @@ export async function collect(id: string, rawSecret: string) {
   const { agentsAllowed } = await import("./orgs");
   const role = await boardRole(r.created_by, s.board_id);
   if ((role !== "owner" && role !== "member") || !(await agentsAllowed(r.created_by, s.board_id))) return { status: "denied" as const };
+  const { workRefusal } = await import("./rulebook");
+  if (await workRefusal(r.created_by, r.session_id)) return { status: "denied" as const };
   // Claim the request first, so two polls at once cannot both get a token.
   const [claimed] = await sql`update agent_requests set status = 'delivered' where id = ${id} and status = 'approved' returning id`;
   if (!claimed) return { status: "delivered" as const, token: null, note: "the token was already collected" };
@@ -226,9 +228,13 @@ export const DEFAULT_RULES = `# Rules of engagement
 7. When the session is completed, stop: nothing more goes through it.
 `;
 
-export async function rulesOf(boardId: string) {
+// A board in an org follows its org's rulebook (S-24); a personal board has its own rules.
+export async function rulesOf(boardId: string): Promise<{ markdown: string; custom: boolean; source: "board" | "org"; org_id?: string }> {
+  const { boardRulebook, agentRulesMarkdown } = await import("./rulebook");
+  const rb = await boardRulebook(boardId);
+  if (rb) return { markdown: agentRulesMarkdown(rb.rulebook), custom: false, source: "org", org_id: rb.orgId };
   const [b] = await sql`select agent_rules from boards where id = ${boardId}`;
-  return { markdown: (b?.agent_rules as string | null) ?? DEFAULT_RULES, custom: b?.agent_rules != null };
+  return { markdown: (b?.agent_rules as string | null) ?? DEFAULT_RULES, custom: b?.agent_rules != null, source: "board" };
 }
 
 export async function setRules(boardId: string, markdown: string | null) {

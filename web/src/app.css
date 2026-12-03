@@ -336,3 +336,18 @@
 .roles-table td[data-on="true"] { color: var(--green-text, var(--text)); }
 .org-page .crumb { font-size: var(--text-sm); color: var(--text-2); text-decoration: none; }
 .org-page .crumb:hover { color: var(--text); }
+
+/* S-24: the org rulebook. */
+.rulebook h3 { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--text-2); font-weight: var(--weight-strong); }
+.rulebook p { margin: 0; }
+.area-list, .ops-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.area-list li { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.area-list .t { font-weight: var(--weight-strong); }
+.area-row { display: flex; gap: var(--space-2); align-items: center; }
+.area-row .bw-input { flex: 1; }
+.area-groups { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.area-group, .ops-list button { display: inline-flex; align-items: center; gap: var(--space-2); background: none; border: 0; padding: 0; color: var(--text); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.ops-list button:disabled { cursor: default; }
+.rule-row { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--text-2); }
+.rule-row > span:first-child { min-width: 180px; }
+.rulebook-save { display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-8); position: sticky; bottom: var(--space-4); }

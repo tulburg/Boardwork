@@ -187,7 +187,7 @@ describe("agent invite links", () => {
     expect((await api(base, `/api/boards/${b}/rules`, { token: m.token })).data.rules.custom).toBe(false);
     expect((await api(base, `/api/boards/${b}/rules`, { method: "PUT", token: m.token, body: { markdown: "x" } })).status).toBe(403);
     const put = await api(base, `/api/boards/${b}/rules`, { method: "PUT", token: author.token, body: { markdown: "# Our rules\n\nShip small." } });
-    expect(put.data.rules).toEqual({ markdown: "# Our rules\n\nShip small.", custom: true });
+    expect(put.data.rules).toEqual({ markdown: "# Our rules\n\nShip small.", custom: true, source: "board" });
 
     const req = await askToJoin(token);
     await api(base, `/api/agent-requests/${req.request_id}/approve`, { method: "POST", token: author.token, body: {} });

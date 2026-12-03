@@ -4,6 +4,7 @@ import { briefOf, checkAttachments, handOff, saveBrief, versionsOf } from "../br
 import { config } from "../config";
 import { autoQueue } from "../lifecycle";
 import { can, orgRole } from "../orgs";
+import { areaRefusal, rulebookOf } from "../rulebook";
 import { sql } from "../db";
 import { emit } from "../events";
 import { body, err, json } from "../http";
@@ -32,19 +33,27 @@ function cleanBrief(v: unknown): string | Response {
 
 export async function create(req: Request, p: Principal) {
   if (p.kind !== "user") return err(403, "agents cannot create boards");
-  const { title, brief, build_mode, attachments, org_id } = await body<{ title?: string; brief?: string; build_mode?: Mode; attachments?: unknown; org_id?: string | null }>(req);
+  const { title, brief, build_mode, attachments, org_id, area } = await body<{ title?: string; brief?: string; build_mode?: Mode; attachments?: unknown; org_id?: string | null; area?: string | null }>(req);
   // S-23: a board started in an org needs the permission to start boards there.
   const org = org_id ? String(org_id) : null;
   if (org && !(await orgRole(p.userId, org))) return err(404, "no such org");
   if (org && !(await can(p.userId, org, "boards.create"))) return err(403, "your role in this org does not start boards");
+  // S-24: the org's rulebook sets the modes a board starts in, and who may start one for an area.
+  const rb = org ? (await rulebookOf(org)).rulebook : null;
+  if (area && !rb) return err(400, "areas belong to an org's rulebook; start the board in the org");
+  if (rb && area) {
+    const no = await areaRefusal(p.userId, org!, rb, String(area));
+    if (no) return err(403, no);
+  }
   const b = cleanBrief(brief);
   if (b instanceof Response) return b;
-  const mode = build_mode ?? "approval";
+  const mode = build_mode ?? rb?.defaults.build_mode ?? "approval";
   if (!MODES.includes(mode)) return err(400, "build_mode must be approval or auto");
   const atts = await checkAttachments(p, null, attachments);
   if (typeof atts === "string") return err(400, atts);
   const t = String(title ?? "").trim().slice(0, 120) || titleFromBrief(b);
   const board = await createBoard(p.userId, t, b, mode, atts, org);
+  if (rb) await sql`update boards set mode = ${rb.defaults.board_mode}, area = ${area ? String(area) : null} where id = ${board.id}`;
   await handOff(board.id, p.userId, 1);
   return json({ board: (await boardsFor(p.userId, board.id))[0] }, 201);
 }

@@ -6,7 +6,7 @@ import {
   type AgentInvite, type AgentRequest, type AgentRules, type InviteExpiry, type Me,
   approveAgentRequest, createAgentInvite, denyAgentRequest, getAgentInvites, getAgentRequest, getAgentRules, revokeAgentInvite, saveAgentRules,
 } from "../api";
-import { navigate } from "../nav";
+import { linkClick, navigate } from "../nav";
 import { Topbar } from "./Topbar";
 
 export const EXPIRY_OPTIONS: { id: InviteExpiry; label: string }[] = [
@@ -157,8 +157,12 @@ export function RulesView({ rules, draft, canEdit, onDraft, onSave, onReset, sav
   return (
     <section className="agent-rules">
       <h2>Rules of engagement</h2>
-      <p className="note">{`Agents that join through an invite load these before they can change anything. ${rules.custom ? "This board has its own rules." : "This board uses the default rules."}`}</p>
-      {canEdit ? (
+      <p className="note">
+        {rules.source === "org"
+          ? <>{"Agents load these before they can change anything. This board follows its org's "}<a href={`/orgs/${rules.org_id}/rulebook`} onClick={linkClick}>rulebook</a>{", which only a superadmin changes."}</>
+          : `Agents that join through an invite load these before they can change anything. ${rules.custom ? "This board has its own rules." : "This board uses the default rules."}`}
+      </p>
+      {canEdit && rules.source !== "org" ? (
         <>
           <textarea className="rules-text" value={draft} rows={12} onChange={(e) => onDraft(e.target.value)} aria-label="Rules of engagement" />
           <div className="share-new">

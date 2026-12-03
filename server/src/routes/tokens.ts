@@ -2,6 +2,7 @@
 import { sessionAccess } from "../access";
 import { sql } from "../db";
 import { agentsAllowed } from "../orgs";
+import { workRefusal } from "../rulebook";
 import { body, err, json } from "../http";
 import { issueAgentToken, type Principal } from "../tokens";
 
@@ -14,6 +15,8 @@ export async function create(req: Request, p: Principal): Promise<Response> {
   if (s.state === "completed") return err(409, "the session is completed");
   // S-23: agents are limited by their author's permissions.
   if (!(await agentsAllowed(p.userId, s.board_id))) return err(403, "your role in this board's org does not run agents");
+  const area = await workRefusal(p.userId, session_id);
+  if (area) return err(403, area);
   const t = await issueAgentToken(p.userId, session_id, label ?? "");
   return json({ id: t.id, token: t.token, session_id }, 201);
 }

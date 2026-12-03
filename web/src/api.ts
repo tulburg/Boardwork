@@ -24,7 +24,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const getMe = () => call<{ user: Me }>("/api/me").then((d) => d.user);
 export const getBoards = () => call<{ boards: BoardSummary[] }>("/api/boards").then((d) => d.boards);
 export const getBoard = (id: string) => call<{ board: BoardSummary }>(`/api/boards/${id}`).then((d) => d.board);
-export const createBoard = (brief: string, o: { title?: string; build_mode?: BuildMode; attachments?: BriefAttachment[]; org_id?: string | null } = {}) =>
+export const createBoard = (brief: string, o: { title?: string; build_mode?: BuildMode; attachments?: BriefAttachment[]; org_id?: string | null; area?: string | null } = {}) =>
   call<{ board: BoardSummary }>("/api/boards", { method: "POST", body: JSON.stringify({ brief, ...o }) }).then((d) => d.board);
 
 // The brief (S-8): its attachments as the server stores them.
@@ -250,7 +250,7 @@ export const approveAgentRequest = (id: string, session_id?: string) =>
   call<{ request: AgentRequest }>(`/api/agent-requests/${id}/approve`, { method: "POST", body: JSON.stringify(session_id ? { session_id } : {}) }).then((d) => d.request);
 export const denyAgentRequest = (id: string) => call<{ request: AgentRequest }>(`/api/agent-requests/${id}/deny`, { method: "POST", body: "{}" }).then((d) => d.request);
 
-export type AgentRules = { markdown: string; custom: boolean };
+export type AgentRules = { markdown: string; custom: boolean; source?: "board" | "org"; org_id?: string };
 export const getAgentRules = (boardId: string) => call<{ rules: AgentRules; default: string }>(`/api/boards/${boardId}/rules`);
 export const saveAgentRules = (boardId: string, markdown: string | null) =>
   call<{ rules: AgentRules }>(`/api/boards/${boardId}/rules`, { method: "PUT", body: JSON.stringify({ markdown }) }).then((d) => d.rules);
@@ -282,3 +282,19 @@ export const getSessionBlocks = (id: string) => call<{ blocked: Blocked[] }>(`/a
 export const blockWatcher = (id: string, userId: string) => call(`/api/sessions/${id}/blocks/${userId}`, { method: "PUT" });
 export const unblockWatcher = (id: string, userId: string) => call(`/api/sessions/${id}/blocks/${userId}`, { method: "DELETE" });
 export const getWatchers = (id: string) => call<{ watchers: Watcher[] }>(`/api/sessions/${id}/watchers`).then((d) => d.watchers);
+
+// The org rulebook (S-24). Boards in the org inherit it; only a superadmin edits it.
+export type AgentOp = "report" | "ask" | "chat" | "create_sessions" | "split" | "edit_spec" | "change_state" | "upload" | "design" | "draft";
+export type SessionCreators = "members" | "owners" | "admins";
+export type Area = { id?: string; name: string; description: string; groups: string[] };
+export type Rulebook = {
+  engagement: string; areas: Area[]; agents: Record<AgentOp, boolean>;
+  defaults: { build_mode: BuildMode; board_mode: BoardMode }; sessions: { create: SessionCreators };
+  git: { branch_prefix: string; commits: string; pull_requests: string };
+};
+export type RulebookState = {
+  rulebook: Rulebook; version: number; updated_by: string | null; updated_at: string | null; can_edit: boolean;
+  agent_ops: Record<AgentOp, string>; session_creators: Record<SessionCreators, string>; default: Rulebook;
+};
+export const getRulebook = (orgId: string) => call<RulebookState>(`/api/orgs/${orgId}/rulebook`);
+export const saveRulebook = (orgId: string, rulebook: Rulebook) => call<RulebookState>(`/api/orgs/${orgId}/rulebook`, { method: "PUT", body: JSON.stringify({ rulebook }) });

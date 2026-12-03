@@ -5,6 +5,7 @@ import { sql } from "../db";
 import { body, err, json } from "../http";
 import * as inv from "../invites";
 import { agentsAllowed } from "../orgs";
+import { workRefusal } from "../rulebook";
 import type { Principal } from "../tokens";
 
 const userOnly = (p: Principal) => (p.kind === "user" ? null : err(403, "only a signed-in person manages agent invites"));
@@ -19,6 +20,8 @@ export async function createForSession(req: Request, id: string, p: Principal) {
   const [s] = await sql`select board_id, state from sessions where id = ${id}`;
   if (s.state === "completed") return err(409, "the session is completed");
   if (!(await agentsAllowed(p.userId, s.board_id))) return err(403, "your role in this board's org does not run agents");
+  const area = await workRefusal(p.userId, id);
+  if (area) return err(403, area);
   const b = await body<{ expires?: string; label?: string }>(req);
   const expires = expiryOf(b.expires);
   if (!expires) return err(400, `expires must be one of ${Object.keys(inv.EXPIRIES).join(", ")}`);
@@ -117,6 +120,8 @@ export async function approve(req: Request, id: string, p: Principal) {
   // The agent acts for the approver, so the approver must be able to act in the session now.
   if ((await sessionAccess(p, sid)) !== "write") return err(403, "you cannot act in this session");
   if (!(await agentsAllowed(p.userId, s.board_id))) return err(403, "your role in this board's org does not run agents");
+  const area = await workRefusal(p.userId, sid);
+  if (area) return err(403, area);
   if (!(await inv.decide(id, true, p.userId, sid))) return err(409, "the request was already decided");
   return json({ request: inv.publicRequest(await inv.requestById(id)) });
 }
@@ -146,6 +151,7 @@ export async function boardRules(id: string, p: Principal) {
 export async function setBoardRules(req: Request, id: string, p: Principal) {
   if ((await boardAccess(p, id)) === "none") return err(404, "no such board");
   if (p.kind !== "user" || (await boardRole(p.userId, id)) !== "owner") return err(403, "only the board's owner changes its rules");
+  if ((await inv.rulesOf(id)).source === "org") return err(409, "this board follows its org's rulebook; a superadmin changes the rules there");
   const { markdown } = await body<{ markdown?: string | null }>(req);
   if (markdown !== null && typeof markdown !== "string") return err(400, "markdown must be text, or null for the default rules");
   const m = markdown == null ? null : markdown.trim();

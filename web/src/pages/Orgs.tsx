@@ -169,7 +169,12 @@ export function OrgPage({ me, id }: { me: Me; id: string }) {
       <Topbar me={me} />
       <main className="dash org-page">
         <p className="crumbs"><a className="crumb" href="/orgs" onClick={linkClick}>Orgs</a></p>
-        <div className="dash-head"><h1>{detail.org.name}</h1><span className="note">{`You are ${ROLE_NAME[detail.role].toLowerCase()}`}</span></div>
+        <div className="dash-head">
+          <h1>{detail.org.name}</h1>
+          <span className="note">{`You are ${ROLE_NAME[detail.role].toLowerCase()}`}</span>
+          <span className="sp" />
+          <a className="bw-btn sm" href={`/orgs/${id}/rulebook`} onClick={linkClick}>Rulebook</a>
+        </div>
         <section>
           <h2>People</h2>
           <p className="note">Suspending pauses someone's access to the org's boards, ends their live connections and revokes their agents' tokens. Blocking does the same and keeps them out until unblocked.</p>

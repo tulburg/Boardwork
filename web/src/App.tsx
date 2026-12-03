@@ -3,6 +3,7 @@
 import { NotificationSettings, useDesktopNotifications } from "./pages/NotificationSettings";
 import { AgentRequestPage } from "./pages/AgentInvites";
 import { OrgPage, OrgsPage } from "./pages/Orgs";
+import { RulebookPage } from "./pages/Rulebook";
 import { ArtifactsPage } from "./pages/Artifacts";
 import { Spinner } from "@boardwork/ui";
 import { useEffect, useState } from "react";
@@ -58,6 +59,8 @@ export function App({ path: fixed }: { path?: string }) {
   const ar = /^\/agent-requests\/([\w-]+)\/?$/.exec(path);
   if (ar) return <AgentRequestPage me={me} id={ar[1]!} />;
   if (path === "/orgs" || path === "/orgs/") return <OrgsPage me={me} />;
+  const rbk = /^\/orgs\/([\w-]+)\/rulebook\/?$/.exec(path);
+  if (rbk) return <RulebookPage me={me} id={rbk[1]!} />;
   const org = /^\/orgs\/([\w-]+)\/?$/.exec(path);
   if (org) return <OrgPage me={me} id={org[1]!} />;
   if (path === "/new") return <NewBoard me={me} />;

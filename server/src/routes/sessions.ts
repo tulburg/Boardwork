@@ -5,6 +5,7 @@ import { canCommunicate, canManage, privacyOf } from "../privacy";
 import { approve, createSession, dependencyLoops, dependOn, linksOf, move, parentLoops, refuseMove, setDetails, stateLog, TRANSITIONS, withdraw } from "../lifecycle";
 import { body, err, json } from "../http";
 import { agentsOf, sessionSummary, STATES, type State } from "../sessions";
+import { areaRefusal, boardRulebook, creationRefusal, workRefusal } from "../rulebook";
 import { sectionsOf } from "../drafting";
 import { compareSpecs, editSpec, type Reason, specOf, specVersions } from "../specs";
 import type { Principal } from "../tokens";
@@ -15,6 +16,11 @@ export async function changeState(req: Request, id: string, p: Principal): Promi
   const { state } = await body<{ state?: State }>(req);
   if (!state || !STATES.includes(state)) return err(400, `state must be one of ${STATES.join(", ")}`);
   if ((await sessionAccess(p, id)) !== "write") return err(403, "you cannot act in this session");
+  // S-24: starting work in a restricted area needs one of the area's groups.
+  if (state === "active") {
+    const no = await workRefusal(p.userId, id);
+    if (no) return err(403, no);
+  }
   // S-12: the transitions table, the board's readiness (S-10) and D-6's approval rule.
   const refused = await refuseMove(id, state, { kind: p.kind, userId: p.userId, actor: actorOf(p) });
   if (refused) {
@@ -34,7 +40,17 @@ export async function create(req: Request, boardId: string, p: Principal) {
     if (a === "none") return err(404, "no such board");
     if (a !== "write") return err(403, "watchers cannot create sessions");
   }
-  const f = await body<{ title?: string; description?: string; kind?: "design" | "code"; assignee?: string | null; parent?: string | null }>(req);
+  const f = await body<{ title?: string; description?: string; kind?: "design" | "code"; assignee?: string | null; parent?: string | null; area?: string | null }>(req);
+  // S-24: the org's rulebook says who creates sessions and who works in each area. An agent is
+  // held to the same rules as its author.
+  const rb = await boardRulebook(boardId);
+  const [bd] = await sql`select area from boards where id = ${boardId}`;
+  const area = f.area ? String(f.area) : (bd?.area ?? null);
+  if (f.area && !rb) return err(400, "areas belong to an org's rulebook");
+  if (rb) {
+    const no = (await creationRefusal(p.userId, boardId, rb)) ?? (await areaRefusal(p.userId, rb.orgId, rb.rulebook, area));
+    if (no) return err(403, no);
+  }
   const title = String(f.title ?? "").replace(/\s+/g, " ").trim();
   if (title.length < 3) return err(400, "a session needs a clear, complete title");
   if (title.length > 200) return err(413, "the title is too long");
@@ -43,6 +59,7 @@ export async function create(req: Request, boardId: string, p: Principal) {
   const bad = await checkLinks(boardId, f.assignee, f.parent);
   if (bad) return err(400, bad);
   const id = await createSession(boardId, p.userId, { title, description: String(f.description ?? "").trim().slice(0, 20_000), kind, assignee: f.assignee ?? null, parent: f.parent ?? null }, actorOf(p));
+  if (f.area) await sql`update sessions set area = ${area} where id = ${id}`;
   return json({ session: await sessionSummary(id) }, 201);
 }
 

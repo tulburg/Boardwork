@@ -8,6 +8,7 @@ import * as o from "../orgs";
 import { canManage } from "../privacy";
 import type { Principal } from "../tokens";
 import { unwatch } from "../watchers";
+import * as rbk from "../rulebook";
 
 const userOnly = (p: Principal) => (p.kind === "user" ? null : err(403, "agents do not manage people"));
 
@@ -171,4 +172,25 @@ export async function sessionBlocks(sessionId: string, p: Principal) {
   const no = await sessionManager(p, sessionId);
   if (no) return no;
   return json({ blocked: await sql`select u.id, u.login, u.name, u.avatar_url from session_blocks k join users u on u.id = k.user_id where k.session_id = ${sessionId} order by k.created_at` });
+}
+
+// S-24: the org's rulebook. Everyone active in the org reads it; only a superadmin edits it.
+export async function getRulebook(id: string, p: Principal) {
+  const no = await member(p, id);
+  if (no) return no;
+  return json({
+    ...(await rbk.rulebookOf(id)), can_edit: await o.can(p.userId, id, "rules.edit"),
+    agent_ops: rbk.AGENT_OPS, session_creators: rbk.SESSION_CREATORS, default: rbk.DEFAULT_RULEBOOK,
+  });
+}
+
+export async function putRulebook(req: Request, id: string, p: Principal) {
+  const no = await member(p, id);
+  if (no) return no;
+  if (!(await o.can(p.userId, id, "rules.edit"))) return err(403, "only a superadmin edits the rulebook");
+  const v = await rbk.validate(id, (await body<{ rulebook?: unknown }>(req)).rulebook);
+  if ("error" in v) return err(400, v.error);
+  const saved = await rbk.saveRulebook(id, v.rulebook, p.userId);
+  for (const b of await sql`select id from boards where org_id = ${id}`) await emit(`board:${b.id}`, "board.settings", p.userId, { rulebook: saved.version });
+  return json({ ...saved, can_edit: true, agent_ops: rbk.AGENT_OPS, session_creators: rbk.SESSION_CREATORS, default: rbk.DEFAULT_RULEBOOK });
 }

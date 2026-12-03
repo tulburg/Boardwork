@@ -46,6 +46,7 @@ const server = Bun.serve<Pipe>({
     "/agent-requests/:id": index,
     "/orgs": index,
     "/orgs/:id": index,
+    "/orgs/:id/rulebook": index,
     "/settings/notifications": index,
     // The service worker must be served from the root to control the whole app (S-28).
     "/sw.js": new Response(Bun.file(new URL("./public/sw.js", import.meta.url)), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } }),

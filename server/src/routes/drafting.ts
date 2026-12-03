@@ -7,6 +7,7 @@ import { addSection, applyDraft, changeSection, checkDraft, type Draft, type Dra
 import { body, err, json } from "../http";
 import { issueDraftingToken, type Principal } from "../tokens";
 import { agentsAllowed } from "../orgs";
+import { areaRefusal, boardRulebook, creationRefusal } from "../rulebook";
 
 const actorOf = (p: Principal) => (p.kind === "agent" ? `agent:${p.sessionId}:${p.userId}` : p.kind === "drafter" ? `agent:draft:${p.userId}` : p.userId);
 
@@ -20,6 +21,12 @@ export async function token(req: Request, boardId: string, p: Principal) {
   const no = await writer(p, boardId);
   if (no) return no;
   if (!(await agentsAllowed(p.userId, boardId))) return err(403, "your role in this board's org does not run agents");
+  const rb = await boardRulebook(boardId);
+  if (rb) {
+    const [b] = await sql`select area from boards where id = ${boardId}`;
+    const no = (await creationRefusal(p.userId, boardId, rb)) ?? (await areaRefusal(p.userId, rb.orgId, rb.rulebook, b.area));
+    if (no) return err(403, no);
+  }
   const { label } = await body<{ label?: string }>(req);
   const t = await issueDraftingToken(p.userId, boardId, String(label ?? "").slice(0, 100));
   await sql`update boards set draft_state = 'waiting' where id = ${boardId} and draft_state = 'none'`;
@@ -42,6 +49,13 @@ export async function draft(req: Request, p: Principal) {
   const no = drafterOnly(p);
   if (no || p.kind !== "drafter") return no!;
   const d = await body<Draft>(req);
+  // S-24: the drafting agent creates sessions, so it is held to its author's rulebook rules.
+  const rb = await boardRulebook(p.boardId);
+  if (rb) {
+    const [b] = await sql`select area from boards where id = ${p.boardId}`;
+    const no = (await creationRefusal(p.userId, p.boardId, rb)) ?? (await areaRefusal(p.userId, rb.orgId, rb.rulebook, b.area));
+    if (no) return err(403, no);
+  }
   const bad = await checkDraft(p.boardId, d);
   if (bad) return err(400, bad);
   const made = await applyDraft(p.boardId, p.userId, d, actorOf(p));

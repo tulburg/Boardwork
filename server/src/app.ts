@@ -21,6 +21,7 @@ import * as tokens from "./routes/tokens";
 import * as uploads from "./routes/uploads";
 import { unfurl } from "./routes/unfurl";
 import type { Principal } from "./tokens";
+import { agentOp, boardRulebook } from "./rulebook";
 
 type Handler = (req: Request, params: string[], p: Principal) => Promise<Response> | Response;
 const api: [string, RegExp, Handler][] = [
@@ -136,6 +137,8 @@ const api: [string, RegExp, Handler][] = [
   ["PATCH", /^\/api\/orgs\/([\w-]+)\/members\/([\w-]+)$/, (r, [id, u], p) => orgs.update(r, id!, u!, p)],
   ["DELETE", /^\/api\/orgs\/([\w-]+)\/members\/([\w-]+)$/, (_r, [id, u], p) => orgs.remove(id!, u!, p)],
   ["POST", /^\/api\/orgs\/([\w-]+)\/groups$/, (r, [id], p) => orgs.createGroup(r, id!, p)],
+  ["GET", /^\/api\/orgs\/([\w-]+)\/rulebook$/, (_r, [id], p) => orgs.getRulebook(id!, p)],
+  ["PUT", /^\/api\/orgs\/([\w-]+)\/rulebook$/, (r, [id], p) => orgs.putRulebook(r, id!, p)],
   ["PATCH", /^\/api\/boards\/([\w-]+)\/members\/([\w-]+)$/, (r, [id, u], p) => orgs.setBoardStatus(r, id!, u!, p)],
   ["GET", /^\/api\/boards\/([\w-]+)\/blocks$/, (_r, [id], p) => orgs.boardBlocks(id!, p)],
   ["PUT", /^\/api\/boards\/([\w-]+)\/blocks\/([\w-]+)$/, (_r, [id, u], p) => orgs.block(id!, u!, p)],
@@ -177,6 +180,15 @@ export async function handle(req: Request): Promise<Response> {
     if (p.kind === "drafter" && !DRAFTER_PATHS.has(pathname)) return err(403, "a drafting token only reads the brief and posts the draft (/api/draft)");
     // S-20: an invited agent loads the board's rules of engagement before it changes anything.
     if (p.kind === "agent" && p.rulesPending && req.method !== "GET") return err(428, "load the board's rules of engagement first: GET /api/rules");
+    // S-24: the org's rulebook switches agent actions on or off for the org's boards.
+    if (p.kind === "agent" || p.kind === "drafter") {
+      const op = agentOp(req.method, pathname);
+      if (op) {
+        const [b] = p.kind === "agent" ? await sql`select board_id from sessions where id = ${p.sessionId}` : [{ board_id: p.boardId }];
+        const rb = b ? await boardRulebook(b.board_id) : null;
+        if (rb && !rb.rulebook.agents[op]) return err(403, `the org's rulebook does not let agents do this (${op})`);
+      }
+    }
     return h(req, m.slice(1), p);
   }
   return new Response("Not found", { status: 404 });

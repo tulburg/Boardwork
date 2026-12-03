@@ -2,7 +2,7 @@
 // board's build setting. The board is private to its creator until they share it.
 import { Composer } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type BuildMode, type Me, type OrgSummary, createBoard, getOrgs, toBriefAttachments, unfurlLink } from "../api";
+import { type Area, type BuildMode, type Me, type OrgSummary, createBoard, getOrgs, getRulebook, toBriefAttachments, unfurlLink } from "../api";
 import { navigate } from "../nav";
 import { BuildModeChoice } from "./BuildMode";
 import { Topbar } from "./Topbar";
@@ -13,6 +13,14 @@ export function NewBoard({ me }: { me: Me }) {
   // S-23: a board can start in an org the user may start boards in, or stay personal.
   const [orgs, setOrgs] = useState<OrgSummary[]>([]);
   const [org, setOrg] = useState("");
+  // S-24: the org's rulebook may set restricted areas; a board can be for one of them.
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [area, setArea] = useState("");
+  useEffect(() => {
+    setArea("");
+    setAreas([]);
+    if (org) getRulebook(org).then((r) => { setAreas(r.rulebook.areas); setMode(r.rulebook.defaults.build_mode); }, () => {});
+  }, [org]);
   useEffect(() => void getOrgs().then((os) => setOrgs(os.filter((o) => o.status === "active" && o.role !== "guest")), () => {}), []);
   return (
     <div className="app">
@@ -27,7 +35,7 @@ export function NewBoard({ me }: { me: Me }) {
           onSend={async (m) => {
             setError("");
             try {
-              const b = await createBoard(m.markdown, { build_mode: mode, attachments: await toBriefAttachments(m.attachments), org_id: org || null });
+              const b = await createBoard(m.markdown, { build_mode: mode, attachments: await toBriefAttachments(m.attachments), org_id: org || null, area: area || null });
               navigate(`/board/${b.id}`);
             } catch (e) {
               setError((e as Error).message);
@@ -45,6 +53,15 @@ export function NewBoard({ me }: { me: Me }) {
               <select value={org} onChange={(e) => setOrg(e.target.value)} aria-label="Owned by">
                 <option value="">Just me</option>
                 {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </label>
+          )}
+          {areas.length > 0 && (
+            <label className="org-pick">
+              <span>Area</span>
+              <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Area">
+                <option value="">None</option>
+                {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
             </label>
           )}
