@@ -8,6 +8,7 @@ export type BoardSummary = {
   id: string;
   title: string;
   role: "owner" | "member" | "watcher";
+  mode: "design" | "review" | "build";
   build_mode: "approval" | "auto";
   visibility: "private";
   draft_state: "none" | "waiting" | "drafting" | "drafted";
@@ -20,7 +21,7 @@ export type BoardSummary = {
 // Every board the user owns, is a member of or watches, most recently changed first.
 export async function boardsFor(userId: string, onlyId?: string): Promise<BoardSummary[]> {
   const rows = await sql`
-    select b.id, b.title, m.role, b.build_mode, b.visibility, b.draft_state, b.updated_at,
+    select b.id, b.title, m.role, b.mode, b.build_mode, b.visibility, b.draft_state, b.updated_at,
       (select count(*)::int from sessions s where s.board_id = b.id and s.state = 'blocked') as blocked,
       (select count(*)::int from sessions s where s.board_id = b.id) as sessions,
       (select coalesce(json_agg(json_build_object('id', u.id, 'login', u.login, 'name', u.name, 'avatar_url', u.avatar_url, 'role', bm.role)

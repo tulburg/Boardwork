@@ -9,7 +9,7 @@ const members = [
   { id: "u2", login: "ada", name: "Ada", avatar_url: "https://avatars.example/ada.png", role: "member" },
   { id: "u3", login: "grace", name: null, avatar_url: null, role: "watcher" },
 ];
-const board = (o: Partial<BoardSummary>): BoardSummary => ({ id: "b1", title: "Boardwork", role: "owner", build_mode: "approval", visibility: "private", draft_state: "none", blocked: 0, sessions: 12, updated_at: new Date(0).toISOString(), members, ...o });
+const board = (o: Partial<BoardSummary>): BoardSummary => ({ id: "b1", title: "Boardwork", role: "owner", mode: "design", build_mode: "approval", visibility: "private", draft_state: "none", blocked: 0, sessions: 12, updated_at: new Date(0).toISOString(), members, ...o });
 
 test("a board with one blocked session shows a badge; clearing the block removes it", () => {
   const blocked = renderToString(<BoardCard board={board({ blocked: 1 })} />);

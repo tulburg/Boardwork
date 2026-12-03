@@ -95,6 +95,7 @@ cookie only from the web app's origin (`WEB_URL`).
 | `GET /api/boards/<id>/brief[/<version>]` | The brief (latest or one version) and the list of versions |
 | `PUT /api/boards/<id>/brief` | `{ markdown, attachments }` saves a new version |
 | `GET`, `PATCH /api/boards/<id>/settings` | `build_mode` (`approval` or `auto`), visibility, drafting state; only the owner changes them |
+| `PUT /api/boards/<id>/mode` | `{ mode }`: `design` (only design sessions run), `review` (new builds pause), `build` (agents build queued sessions). Owners and members switch it; every member sees a `board.mode` event. Moving a session to `queued`, or starting one, returns 409 when the mode refuses it |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |

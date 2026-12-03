@@ -68,6 +68,10 @@
 /* Board pages (S-8) */
 .board-head { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6) var(--edge) 0; }
 .board-head h1 { margin: 0; font-size: var(--text-xl); line-height: var(--leading-xl); font-weight: var(--weight-strong); }
+.board-title { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.mode-switch { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+.mode-switch .note { font-size: var(--text-sm); color: var(--text-3); }
+.mode-switch .note.err { color: var(--red-text); }
 .board-body { padding: var(--space-6) var(--edge) var(--space-16); }
 .brief-page { display: grid; grid-template-columns: minmax(0, 720px) 240px; gap: var(--space-8); align-items: start; }
 .brief-main { display: flex; flex-direction: column; gap: var(--space-4); }

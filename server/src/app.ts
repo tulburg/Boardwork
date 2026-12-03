@@ -26,6 +26,7 @@ const api: [string, RegExp, Handler][] = [
   ["PUT", /^\/api\/boards\/([\w-]+)\/brief$/, (r, [id], p) => boards.editBrief(r, id!, p)],
   ["GET", /^\/api\/boards\/([\w-]+)\/settings$/, (_r, [id], p) => boards.settings(id!, p)],
   ["PATCH", /^\/api\/boards\/([\w-]+)\/settings$/, (r, [id], p) => boards.changeSettings(r, id!, p)],
+  ["PUT", /^\/api\/boards\/([\w-]+)\/mode$/, (r, [id], p) => boards.changeMode(r, id!, p)],
   ["POST", /^\/api\/uploads$/, (r, _a, p) => uploads.create(r, p)],
   ["GET", /^\/api\/uploads\/([\w-]+)$/, (_r, [id], p) => uploads.read(id!, p)],
   ["GET", /^\/api\/unfurl$/, (r) => unfurl(r)],

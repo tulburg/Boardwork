@@ -2,21 +2,26 @@
 // its settings. They share a header with the board's title and tabs.
 import { Attachments, Button, Composer, Empty, Markdown, Pill, Spinner, Tabs } from "@boardwork/ui";
 import { useEffect, useState } from "react";
-import { type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, getBoard, getBrief, getSettings, saveBrief, saveSettings, toBriefAttachments, unfurlLink } from "../api";
+import { type BoardMode, type BoardSummary, type Brief, type BriefVersion, type Me, type Settings, fromBriefAttachments, getBoard, getBrief, getSettings, saveBrief, saveSettings, setBoardMode, toBriefAttachments, unfurlLink } from "../api";
 import { appLink, inDesktop } from "../desktop";
 import { navigate } from "../nav";
+import { realtime } from "../realtime";
+import { ModeSwitch } from "./BoardMode";
 import { BUILD_MODES, BuildModeChoice } from "./BuildMode";
 import { Topbar } from "./Topbar";
 
 export type BoardTab = "board" | "brief" | "settings";
 
-export function BoardShell({ me, board, tab, children }: { me?: Me | null; board: BoardSummary | null; tab: BoardTab; children: React.ReactNode }) {
+export function BoardShell({ me, board, tab, children, onMode, modeError }: { me?: Me | null; board: BoardSummary | null; tab: BoardTab; children: React.ReactNode; onMode?: (m: BoardMode) => void; modeError?: string }) {
   const id = board?.id;
   return (
     <div className="app">
       <Topbar me={me}>{id && !inDesktop() && <a className="bw-btn ghost sm" href={appLink("board", id)}>Open in the desktop app</a>}</Topbar>
       <div className="board-head">
-        <h1>{board?.title ?? " "}</h1>
+        <div className="board-title">
+          <h1>{board?.title ?? " "}</h1>
+          {board && <ModeSwitch mode={board.mode} canSwitch={board.role !== "watcher" && !!onMode} onSwitch={(m) => onMode?.(m)} error={modeError} />}
+        </div>
         {id && (
           <Tabs<BoardTab> value={tab} onChange={(t) => navigate(t === "board" ? `/board/${id}` : `/board/${id}/${t}`)} tabs={[{ id: "board", label: "Board" }, { id: "brief", label: "Brief" }, { id: "settings", label: "Settings" }]} />
         )}
@@ -26,18 +31,33 @@ export function BoardShell({ me, board, tab, children }: { me?: Me | null; board
   );
 }
 
+// Loads the board and keeps its mode live: anyone's switch arrives as a board.mode event.
 function useBoard(id: string) {
   const [board, setBoard] = useState<BoardSummary | null>(null);
   const [error, setError] = useState("");
+  const [modeError, setModeError] = useState("");
   useEffect(() => void getBoard(id).then(setBoard, (e) => setError(e.message)), [id]);
-  return { board, error };
+  useEffect(() => {
+    const rt = realtime((e) => {
+      if (e.type === "board.mode") setBoard((b) => (b ? { ...b, mode: e.data.mode } : b));
+    });
+    rt.join(`board:${id}`);
+    return () => rt.close();
+  }, [id]);
+  const switchMode = (mode: BoardMode) => {
+    setModeError("");
+    const was = board?.mode;
+    setBoard((b) => (b ? { ...b, mode } : b));
+    setBoardMode(id, mode).catch((e) => (setModeError(e.message), setBoard((b) => (b && was ? { ...b, mode: was } : b))));
+  };
+  return { board, error, switchMode, modeError };
 }
 
 export function BoardPage({ me, id, tab }: { me?: Me | null; id: string; tab: BoardTab }) {
-  const { board, error } = useBoard(id);
+  const { board, error, switchMode, modeError } = useBoard(id);
   if (error) return <BoardShell me={me} board={null} tab={tab}><Empty title="This board is not available">{error}</Empty></BoardShell>;
   return (
-    <BoardShell me={me} board={board} tab={tab}>
+    <BoardShell me={me} board={board} tab={tab} onMode={switchMode} modeError={modeError}>
       {!board ? <Spinner /> : tab === "brief" ? <BriefPage board={board} /> : tab === "settings" ? <SettingsPage board={board} /> : <BoardHome board={board} />}
     </BoardShell>
   );

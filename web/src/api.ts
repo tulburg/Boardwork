@@ -5,7 +5,8 @@ import type { Attachment, LinkPreview } from "@boardwork/ui";
 export type Me = { id: string; login: string; name: string | null; avatar_url: string | null };
 export type Member = { id: string; login: string; name: string | null; avatar_url: string | null; role: string };
 export type BuildMode = "approval" | "auto";
-export type BoardSummary = { id: string; title: string; role: "owner" | "member" | "watcher"; build_mode: BuildMode; visibility: "private"; draft_state: string; blocked: number; sessions: number; updated_at: string; members: Member[] };
+export type BoardMode = "design" | "review" | "build";
+export type BoardSummary = { id: string; title: string; role: "owner" | "member" | "watcher"; mode: BoardMode; build_mode: BuildMode; visibility: "private"; draft_state: string; blocked: number; sessions: number; updated_at: string; members: Member[] };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -40,6 +41,8 @@ export const getBrief = (id: string, version?: number) =>
 export const saveBrief = (id: string, markdown: string, attachments: BriefAttachment[]) =>
   call<{ brief: Brief; versions: BriefVersion[] }>(`/api/boards/${id}/brief`, { method: "PUT", body: JSON.stringify({ markdown, attachments }) });
 export const getSettings = (id: string) => call<{ settings: Settings }>(`/api/boards/${id}/settings`).then((d) => d.settings);
+export const setBoardMode = (id: string, mode: BoardMode) =>
+  call<{ id: string; mode: BoardMode }>(`/api/boards/${id}/mode`, { method: "PUT", body: JSON.stringify({ mode }) }).then((d) => d.mode);
 export const saveSettings = (id: string, s: { build_mode: BuildMode }) =>
   call<{ settings: Settings }>(`/api/boards/${id}/settings`, { method: "PATCH", body: JSON.stringify(s) }).then((d) => d.settings);
 

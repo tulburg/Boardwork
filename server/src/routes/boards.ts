@@ -4,6 +4,7 @@ import { briefOf, checkAttachments, handOff, saveBrief, versionsOf } from "../br
 import { sql } from "../db";
 import { emit } from "../events";
 import { body, err, json } from "../http";
+import { MODES as BOARD_MODES, type Mode as BoardMode, setMode } from "../modes";
 import type { Principal } from "../tokens";
 
 const MODES = ["approval", "auto"] as const;
@@ -73,6 +74,16 @@ export async function changeSettings(req: Request, id: string, p: Principal) {
   const { build_mode } = await body<{ build_mode?: Mode }>(req);
   if (!build_mode || !MODES.includes(build_mode)) return err(400, "build_mode must be approval or auto");
   const [s] = await sql`update boards set build_mode = ${build_mode}, updated_at = now() where id = ${id} returning build_mode, visibility, draft_state`;
-  await emit(`board:${id}`, "board.mode", p.userId, { build_mode });
+  await emit(`board:${id}`, "board.settings", p.userId, { build_mode });
   return json({ settings: s });
+}
+
+// Owners and members switch the mode (S-10); watchers and agents cannot.
+export async function changeMode(req: Request, id: string, p: Principal) {
+  const access = await boardAccess(p, id);
+  if (access === "none") return err(404, "no such board");
+  if (access !== "write" || p.kind !== "user") return err(403, "only the board's owner and members switch its mode");
+  const { mode } = await body<{ mode?: BoardMode }>(req);
+  if (!mode || !BOARD_MODES.includes(mode)) return err(400, "mode must be design, review or build");
+  return json(await setMode(id, mode, p.userId));
 }
