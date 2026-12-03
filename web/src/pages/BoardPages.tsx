@@ -8,6 +8,7 @@ import { navigate } from "../nav";
 import { realtime } from "../realtime";
 import { ModeSwitch } from "./BoardMode";
 import { BUILD_MODES, BuildModeChoice } from "./BuildMode";
+import { SharingSection } from "./Sharing";
 import { Topbar } from "./Topbar";
 
 export type BoardTab = "board" | "brief" | "settings";
@@ -141,7 +142,7 @@ function BriefPage({ board }: { board: BoardSummary }) {
   );
 }
 
-export function SettingsView({ settings, canChange, onChange, saving }: { settings: Settings; canChange: boolean; onChange?: (s: Settings) => void; saving?: boolean }) {
+export function SettingsView({ settings, canChange, onChange, saving, children }: { settings: Settings; canChange: boolean; onChange?: (s: Settings) => void; saving?: boolean; children?: React.ReactNode }) {
   const mode = BUILD_MODES.find((m) => m.id === settings.build_mode)!;
   return (
     <div className="settings-page">
@@ -153,8 +154,9 @@ export function SettingsView({ settings, canChange, onChange, saving }: { settin
       </section>
       <section>
         <h2>Visibility</h2>
-        <p className="current" data-visibility={settings.visibility}>Private: only the board's members can see it.</p>
+        <p className="current" data-visibility={settings.visibility}>Private: only the board's members, and people with a share link, can see it.</p>
       </section>
+      {children}
       <section>
         <h2>Drafting</h2>
         <p className="current">{settings.draft_state === "waiting" ? "The brief is waiting for an agent to draft the board's sessions." : settings.draft_state === "drafting" ? "An agent is drafting the board's sessions." : settings.draft_state === "drafted" ? "The board's sessions are drafted." : "No drafting requested."}</p>
@@ -175,7 +177,9 @@ function SettingsPage({ board }: { board: BoardSummary }) {
         setSaving(true);
         setError("");
         try { setS(await saveSettings(board.id, { build_mode: next.build_mode })); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
-      }} />
+      }}>
+        <SharingSection board={board} />
+      </SettingsView>
       {error && <p className="bw-field-err">{error}</p>}
     </>
   );

@@ -96,6 +96,12 @@ cookie only from the web app's origin (`WEB_URL`).
 | `PUT /api/boards/<id>/brief` | `{ markdown, attachments }` saves a new version |
 | `GET`, `PATCH /api/boards/<id>/settings` | `build_mode` (`approval` or `auto`), visibility, drafting state; only the owner changes them |
 | `PUT /api/boards/<id>/mode` | `{ mode }`: `design` (only design sessions run), `review` (new builds pause), `build` (agents build queued sessions). Owners and members switch it; every member sees a `board.mode` event. Moving a session to `queued`, or starting one, returns 409 when the mode refuses it |
+| `POST /api/boards/<id>/members` | `{ login }` or `{ group }`, with `role` `member` (default) or `watcher`. Owner only; never lowers anyone's role |
+| `DELETE /api/boards/<id>/members/<user>` | Removes a member or watcher. Owner only |
+| `GET`, `POST /api/boards/<id>/links` | Lists live share links, or `{ access: "watch" \| "full" }` makes one. The URL (`/join/<token>`) is shown once; only its hash is stored. Owner only |
+| `DELETE /api/boards/<id>/links/<link>` | Revokes a link. It stops opening the board, and people who joined only through it lose the board |
+| `GET /api/links/<token>`, `POST /api/links/<token>/join` | What a link opens, and joining through it: watch-only links make a watcher (views, cannot act), full-access links a member |
+| `GET`, `POST /api/groups` | Your user groups; `{ name, logins }` makes one to invite at once |
 | `POST /api/uploads?name=` | Uploads a file (body, up to 25 MB); stored under `BOARDWORK_DATA` (default `.data`) |
 | `GET /api/uploads/<id>` | The file, for its uploader and the members of the board it is attached to |
 | `GET /api/unfurl?url=` | A link's title, description and image (public addresses only) |

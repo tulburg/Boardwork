@@ -33,6 +33,7 @@ const server = Bun.serve<Pipe>({
     "/board/:id": index,
     "/board/:id/:tab": index,
     "/session/:id": index,
+    "/join/:token": index,
     "/api/*": proxy,
     "/auth/*": proxy,
     "/favicon.png": new Response(Bun.file(new URL("./public/favicon.png", import.meta.url))),

@@ -43,6 +43,19 @@ export const saveBrief = (id: string, markdown: string, attachments: BriefAttach
 export const getSettings = (id: string) => call<{ settings: Settings }>(`/api/boards/${id}/settings`).then((d) => d.settings);
 export const setBoardMode = (id: string, mode: BoardMode) =>
   call<{ id: string; mode: BoardMode }>(`/api/boards/${id}/mode`, { method: "PUT", body: JSON.stringify({ mode }) }).then((d) => d.mode);
+export type ShareLink = { id: string; access: "watch" | "full"; created_at: string; created_by: string; joined: number; url?: string };
+export type Group = { id: string; name: string; members: string[] };
+export type LinkPreview_ = { board: { id: string; title: string }; access: "watch" | "full"; role: Member["role"] | null };
+export const invite = (id: string, who: { login?: string; group?: string }, role: "member" | "watcher") =>
+  call<{ added: number }>(`/api/boards/${id}/members`, { method: "POST", body: JSON.stringify({ ...who, role }) });
+export const removeMember = (id: string, userId: string) => call(`/api/boards/${id}/members/${userId}`, { method: "DELETE" });
+export const getLinks = (id: string) => call<{ links: ShareLink[] }>(`/api/boards/${id}/links`).then((d) => d.links);
+export const createLink = (id: string, access: "watch" | "full") =>
+  call<{ link: ShareLink & { url: string } }>(`/api/boards/${id}/links`, { method: "POST", body: JSON.stringify({ access }) }).then((d) => d.link);
+export const revokeLink = (id: string, linkId: string) => call<{ removed: number }>(`/api/boards/${id}/links/${linkId}`, { method: "DELETE" });
+export const getGroups = () => call<{ groups: Group[] }>("/api/groups").then((d) => d.groups);
+export const previewLink = (token: string) => call<LinkPreview_>(`/api/links/${token}`);
+export const joinLink = (token: string) => call<{ board: { id: string; title: string }; role: Member["role"] }>(`/api/links/${token}/join`, { method: "POST" });
 export const saveSettings = (id: string, s: { build_mode: BuildMode }) =>
   call<{ settings: Settings }>(`/api/boards/${id}/settings`, { method: "PATCH", body: JSON.stringify(s) }).then((d) => d.settings);
 

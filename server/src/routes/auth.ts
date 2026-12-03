@@ -5,10 +5,19 @@ import { sql } from "../db";
 import { cookies, err, setCookie } from "../http";
 import { issueUserToken, newToken } from "../tokens";
 
-export function start(): Response {
+// Where to land after sign-in: only a path on the web app itself, such as a share link (S-11).
+export function safeReturn(v: string | null | undefined): string | null {
+  return v && /^\/(?![\/\\])[\w\-\/]*$/.test(v) ? v : null;
+}
+
+export function start(req?: Request): Response {
   const state = newToken("bwu").slice(4, 28);
   const q = new URLSearchParams({ client_id: config.githubClientId, redirect_uri: `${config.publicUrl}/auth/github/callback`, scope: "read:user", state });
-  return new Response(null, { status: 302, headers: { location: `${config.githubOAuthUrl}/login/oauth/authorize?${q}`, "set-cookie": setCookie("bw_oauth_state", state, 600) } });
+  const headers = new Headers({ location: `${config.githubOAuthUrl}/login/oauth/authorize?${q}` });
+  headers.append("set-cookie", setCookie("bw_oauth_state", state, 600));
+  const back = safeReturn(req && new URL(req.url).searchParams.get("return"));
+  if (back) headers.append("set-cookie", setCookie("bw_return", back, 600));
+  return new Response(null, { status: 302, headers });
 }
 
 export async function callback(req: Request): Promise<Response> {
@@ -27,8 +36,10 @@ export async function callback(req: Request): Promise<Response> {
   await sql`insert into users (id, login, name, avatar_url) values (${id}, ${gh.login}, ${gh.name || gh.login}, ${gh.avatar_url ?? null})
             on conflict (id) do update set login = excluded.login, name = excluded.name, avatar_url = excluded.avatar_url`;
   const token = await issueUserToken(id, "web sign-in");
-  const headers = new Headers({ location: config.webUrl });
+  const back = safeReturn(cookies(req).bw_return);
+  const headers = new Headers({ location: config.webUrl + (back ?? "") });
   headers.append("set-cookie", setCookie("bw_token", token, 60 * 60 * 24 * 30));
   headers.append("set-cookie", setCookie("bw_oauth_state", "", 0));
+  if (back) headers.append("set-cookie", setCookie("bw_return", "", 0));
   return new Response(null, { status: 302, headers });
 }

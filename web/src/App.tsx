@@ -8,6 +8,7 @@ import { onNavigate } from "./nav";
 import { Dashboard } from "./pages/Dashboard";
 import { BoardPage, type BoardTab } from "./pages/BoardPages";
 import { NewBoard } from "./pages/NewBoard";
+import { JoinPage } from "./pages/Sharing";
 import { SignIn } from "./pages/SignIn";
 import { Topbar } from "./pages/Topbar";
 import { Reference } from "./Reference";
@@ -41,7 +42,9 @@ export function App({ path: fixed }: { path?: string }) {
   const r = route(path);
   if (r?.kind === "session") return <Placeholder kind={r.kind} id={r.id} me={me} />;
   if (me === undefined) return <div className="app-loading"><Spinner size={16} /></div>;
-  if (me === null || path === "/signin") return <SignIn />;
+  const join = /^\/join\/([\w-]+)\/?$/.exec(path);
+  if (me === null || path === "/signin") return <SignIn back={join ? path : undefined} />;
+  if (join) return <JoinPage me={me} token={join[1]!} />;
   if (b) return <BoardPage me={me} id={b[1]!} tab={(b[2] as BoardTab) ?? "board"} />;
   if (path === "/new") return <NewBoard me={me} />;
   return <Dashboard me={me} />;

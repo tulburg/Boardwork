@@ -4,6 +4,7 @@ import { caller, err, json } from "./http";
 import * as auth from "./routes/auth";
 import * as boards from "./routes/boards";
 import * as sessions from "./routes/sessions";
+import * as sharing from "./routes/sharing";
 import * as tokens from "./routes/tokens";
 import * as uploads from "./routes/uploads";
 import { unfurl } from "./routes/unfurl";
@@ -27,6 +28,15 @@ const api: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/boards\/([\w-]+)\/settings$/, (_r, [id], p) => boards.settings(id!, p)],
   ["PATCH", /^\/api\/boards\/([\w-]+)\/settings$/, (r, [id], p) => boards.changeSettings(r, id!, p)],
   ["PUT", /^\/api\/boards\/([\w-]+)\/mode$/, (r, [id], p) => boards.changeMode(r, id!, p)],
+  ["POST", /^\/api\/boards\/([\w-]+)\/members$/, (r, [id], p) => sharing.invite(r, id!, p)],
+  ["DELETE", /^\/api\/boards\/([\w-]+)\/members\/([\w-]+)$/, (_r, [id, u], p) => sharing.removeMember(id!, u!, p)],
+  ["GET", /^\/api\/boards\/([\w-]+)\/links$/, (_r, [id], p) => sharing.listLinks(id!, p)],
+  ["POST", /^\/api\/boards\/([\w-]+)\/links$/, (r, [id], p) => sharing.createLink(r, id!, p)],
+  ["DELETE", /^\/api\/boards\/([\w-]+)\/links\/([\w-]+)$/, (_r, [id, l], p) => sharing.revokeLink(id!, l!, p)],
+  ["GET", /^\/api\/links\/([\w-]+)$/, (_r, [t], p) => sharing.previewLink(t!, p)],
+  ["POST", /^\/api\/links\/([\w-]+)\/join$/, (_r, [t], p) => sharing.joinLink(t!, p)],
+  ["GET", /^\/api\/groups$/, (_r, _a, p) => sharing.listGroups(p)],
+  ["POST", /^\/api\/groups$/, (r, _a, p) => sharing.createGroup(r, p)],
   ["POST", /^\/api\/uploads$/, (r, _a, p) => uploads.create(r, p)],
   ["GET", /^\/api\/uploads\/([\w-]+)$/, (_r, [id], p) => uploads.read(id!, p)],
   ["GET", /^\/api\/unfurl$/, (r) => unfurl(r)],
@@ -38,7 +48,7 @@ export const routes = api;
 export async function handle(req: Request): Promise<Response> {
   const { pathname } = new URL(req.url);
   if (req.method === "GET" && pathname === "/health") return json({ ok: true, name: "boardwork" });
-  if (req.method === "GET" && pathname === "/auth/github") return auth.start();
+  if (req.method === "GET" && pathname === "/auth/github") return auth.start(req);
   if (req.method === "GET" && pathname === "/auth/github/callback") return auth.callback(req);
   for (const [method, re, h] of api) {
     const m = pathname.match(re);

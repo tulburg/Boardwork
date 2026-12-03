@@ -89,5 +89,16 @@
 @media (hover: hover) { .brief-versions button:not(.on):hover { background: var(--inset); } }
 .settings-page { display: flex; flex-direction: column; gap: var(--space-8); max-width: 640px; }
 .settings-page section { display: flex; flex-direction: column; gap: var(--space-3); }
+.member-list, .link-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.member-list li { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; }
+.member-list .who { flex: 1; display: flex; gap: var(--space-2); align-items: baseline; color: var(--text); }
+.member-list .login, .member-list .role { font-size: var(--text-sm); color: var(--muted); }
+.invite-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.invite-form .bw-input { flex: 1; min-width: 160px; }
+.share-new { display: flex; gap: var(--space-2); }
+.link-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.link-list .what { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); color: var(--text-2); }
+.link-url { flex-basis: 100%; font-family: var(--font-mono, "Geist Mono", monospace); font-size: var(--text-xs, 12px); color: var(--text-2); word-break: break-all; }
+.join-card { text-align: center; }
 .settings-page .current { margin: 0; color: var(--text-2); }
 @media (max-width: 900px) { .brief-page { grid-template-columns: 1fr; } .choice { grid-template-columns: 1fr; } }

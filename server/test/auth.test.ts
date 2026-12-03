@@ -35,6 +35,17 @@ describe("sign in", () => {
     const me = await api(base, "/api/me", { headers: { cookie: `bw_token=${encodeURIComponent(token)}` } });
     expect(me.data.user).toMatchObject({ id: "gh_4242", login: "tolu", name: "Tolu" });
   });
+  test("sign-in returns to a share link on the web app, never to another site", async () => {
+    const start = await api(base, "/auth/github?return=/join/bwl_abc");
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const back = start.headers.getSetCookie().find((c) => c.startsWith("bw_return="))!;
+    expect(back).toContain(encodeURIComponent("/join/bwl_abc"));
+    const cb = await api(base, `/auth/github/callback?code=abc&state=${state}`, { headers: { cookie: `bw_oauth_state=${state}; bw_return=${back.split(";")[0].slice(10)}` } });
+    expect(cb.headers.get("location")).toBe(`${process.env.WEB_URL ?? "http://localhost:3000"}/join/bwl_abc`);
+    for (const bad of ["//evil.example", "https://evil.example", "/\\evil.example", "/a?b"]) {
+      expect((await api(base, `/auth/github?return=${encodeURIComponent(bad)}`)).headers.getSetCookie().some((c) => c.startsWith("bw_return="))).toBe(false);
+    }
+  });
   test("a callback with the wrong state is refused", async () => {
     const cb = await api(base, "/auth/github/callback?code=abc&state=x", { headers: { cookie: "bw_oauth_state=y" } });
     expect(cb.status).toBe(400);
