@@ -1,0 +1,21 @@
+{
+  "name": "boardwork",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev:server": "bun --watch server/src/index.ts",
+    "dev:web": "bun web/dev.ts",
+    "dev:desktop": "cargo run --manifest-path desktop/Cargo.toml",
+    "icons": "bun scripts/icons.ts",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  }
+}

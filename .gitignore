@@ -1,0 +1,9 @@
+node_modules/
+desktop/target/
+desktop/gen/
+.DS_Store
+*.log
+# Spill board state and local tool config stay out of the repo.
+.spill/
+.mcp.json
+designs/
